@@ -37,6 +37,7 @@ export function migrate(state) {
           st.phases = st.sets && st.target ? [{ sets: st.sets, target: st.target }] : [];
         }
       }
+      if (st.assisted === undefined && DEFAULT_STEPS[st.id]?.assisted) st.assisted = true;
       delete st.sets; delete st.target;
       st.media = st.media || [];
       st.sources = st.sources || [];

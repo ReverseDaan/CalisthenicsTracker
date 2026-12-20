@@ -65,13 +65,13 @@ const unassisted = (s) => !s.assist || s.assist === 'Geen';
 const hitTarget = (step, log) => {
   const p = log.phaseGoal || currentPhase(step);
   if (!p) return false;
-  return log.sets.filter((s) => (Number(s.value) || 0) >= p.target && unassisted(s)).length >= p.sets;
+  return log.sets.filter((s) => (Number(s.value) || 0) >= p.target && (step.assisted || unassisted(s))).length >= p.sets;
 };
 function setSummary(step, log) {
   return log.sets.map((s) => {
     let t = `${s.value}${unit(step)}`;
     if (!unassisted(s)) t += ` <span class="muted">(${esc(s.assist)})</span>`;
-    if (Number(s.weight)) t += ` <span class="muted">(${s.weight > 0 ? '+' : ''}${s.weight} kg)</span>`;
+    if (Number(s.weight)) t += ` <span class="muted">(${s.weight} kg)</span>`;
     return t;
   }).join(' · ');
 }
@@ -237,7 +237,9 @@ function viewStep(stepId) {
   const logs = logsFor(step.id);
   const reqNames = (step.requires || []).map((r) => skill.steps.find((s) => s.id === r)).filter(Boolean);
   const nextSteps = skill.steps.filter((s) => (s.requires || []).includes(step.id));
-  const chartData = logs.map((l) => ({ date: l.date, best: best(l), volume: volume(l), log: l }));
+  const maxKg = (l) => Math.max(0, ...l.sets.map((x) => Number(x.weight) || 0));
+  const chartData = logs.map((l) => ({ date: l.date, best: best(l), volume: volume(l), weight: maxKg(l), log: l }));
+  const hasWeight = chartData.some((d) => d.weight > 0);
   const phases = step.phases || [];
   const pi = phaseIndex(step);
   const cur = currentPhase(step);
@@ -295,7 +297,9 @@ function viewStep(stepId) {
       <div class="card"><h3>Beste set per training <span class="muted">(${unitLong(step)})</span></h3>
         <div class="chart" data-chart="best"></div></div>
       <div class="card"><h3>Totaal volume per training <span class="muted">(${unitLong(step)})</span></h3>
-        <div class="chart" data-chart="volume"></div></div>` : ''}
+        <div class="chart" data-chart="volume"></div></div>
+      ${hasWeight ? `<div class="card"><h3>Zwaarste gewicht per training <span class="muted">(kg)</span></h3>
+        <div class="chart" data-chart="weight"></div></div>` : ''}` : ''}
     <div class="card"><h3>Geschiedenis</h3>
       ${logs.length ? `<ul class="history">${logs.slice().reverse().map((l) => `
         <li><div class="row between"><b>${fmtDate(l.date)}</b>
@@ -311,6 +315,7 @@ function viewStep(stepId) {
     const tip = (d) => `<b>${fmtDate(d.date)}</b><br>${setSummary(step, d.log)}`;
     attachChart(main.querySelector('[data-chart="best"]'), chartData, 'best', u, tip, cur ? cur.target : null);
     attachChart(main.querySelector('[data-chart="volume"]'), chartData, 'volume', u, tip);
+    if (hasWeight) attachChart(main.querySelector('[data-chart="weight"]'), chartData.filter((d) => d.weight > 0), 'weight', ' kg', tip);
   }
 }
 
@@ -351,7 +356,7 @@ function viewLog(stepId) {
       <div id="rows">${Array.from({ length: n }, (_, i) => rowHtml(i, prefill[i])).join('')}</div>
       <div class="row gap"><button type="button" class="btn ghost" data-action="add-set">+ Set</button>
         <button type="button" class="btn ghost" data-action="rm-set">− Set</button></div>
-      <p class="small muted">Kg: extra gewicht positief, eventueel ondersteuning als negatief getal.</p>
+      <p class="small muted">Kg: het gewicht dat je gebruikt (bij een machine zoals de lat pulldown) of extra gewicht bij lichaamsgewicht-oefeningen.</p>
       <label class="field"><span>Notitie (optioneel)</span><input type="text" name="note" placeholder="Bijv. vorm voelde goed"></label>
       <button class="btn primary block" type="submit">Opslaan</button>
     </form>`;
@@ -416,6 +421,13 @@ function viewSettings() {
     <div class="card"><h3>Account</h3>${acct}</div>
     <div class="card"><h3>Doelen en ladders</h3>
       ${S().skills.map((sk) => `<a class="pick" href="#/edit/${esc(sk.id)}"><span>${esc(sk.emoji || '')} ${esc(sk.name)}</span><span class="muted small">${sk.steps.length} stappen ›</span></a>`).join('')}
+      ${(() => {
+        const have = new Set(S().skills.map((x) => x.id));
+        const missing = DEFAULT_SKILLS.filter((d) => !have.has(d.id));
+        return missing.length ? `<div class="small muted mt">Standaarddoelen die je nog niet hebt:</div>${missing.map((d) => `
+          <div class="pick"><span>${esc(d.emoji || '')} ${esc(d.name)}</span>
+            <button class="btn ghost small-btn" data-action="add-default" data-id="${esc(d.id)}">+ Toevoegen</button></div>`).join('')}` : '';
+      })()}
       <button class="btn ghost block mt" data-action="add-skill">+ Nieuw doel</button>
     </div>
     <div class="card"><h3>Data</h3>
@@ -521,6 +533,7 @@ function viewEditStep(skillId, stepId) {
           <option value="hold" ${step.type === 'hold' ? 'selected' : ''}>Houdtijd (sec)</option></select></label>
         <label class="check"><input type="checkbox" name="perSide" ${step.perSide ? 'checked' : ''}> Per kant (links/rechts)</label>
         <label class="check"><input type="checkbox" name="goal" ${step.goal ? 'checked' : ''}> Dit is het einddoel 🏁</label>
+        <label class="check"><input type="checkbox" name="assisted" ${step.assisted ? 'checked' : ''}> Hulp (band/steun) hoort bij deze oefening en telt mee voor het doel</label>
       </div>
 
       <div class="card"><h3>Omschrijving &amp; cues</h3>
@@ -590,7 +603,7 @@ function viewEditStep(skillId, stepId) {
     const media = [...form.querySelectorAll('[data-media]')].map((r) => ({ url: val(r, 'm-url'), title: val(r, 'm-title') })).filter((m) => m.url);
     const sources = [...form.querySelectorAll('[data-source]')].map((r) => ({ url: val(r, 's-url'), title: val(r, 's-title') })).filter((x) => x.url);
     Object.assign(step, {
-      name: fd.get('name'), type: fd.get('type'), perSide: fd.get('perSide') === 'on', goal: fd.get('goal') === 'on',
+      name: fd.get('name'), type: fd.get('type'), perSide: fd.get('perSide') === 'on', goal: fd.get('goal') === 'on', assisted: fd.get('assisted') === 'on',
       description: fd.get('description'), rationale: fd.get('rationale'), basis: fd.get('basis') || null,
       phases, media, sources, requires: fd.getAll('req'),
     });
@@ -627,6 +640,12 @@ main.addEventListener('click', async (e) => {
     const sk = { id: uid(), name, emoji: '⭐', steps: [] };
     await store.setSkills([...S().skills, sk]);
     go(`#/edit/${encodeURIComponent(sk.id)}`);
+  } else if (act === 'add-default') {
+    const d = DEFAULT_SKILLS.find((x) => x.id === el.dataset.id);
+    if (!d || S().skills.some((x) => x.id === d.id)) return;
+    await store.setSkills([...S().skills, JSON.parse(JSON.stringify(d))]);
+    toast(`${d.name} toegevoegd`);
+    render();
   } else if (act === 'export') {
     const blob = new Blob([JSON.stringify(S(), null, 2)], { type: 'application/json' });
     const a = document.createElement('a');

@@ -1,7 +1,7 @@
 # CalisthenicsTracker
 
 Een PWA om je progressie naar complexe calisthenics-skills bij te houden. Elk doel
-(handstand push-up, muscle-up, L-sit, pistol squat) is opgeknipt in kleinere stappen die
+(handstand push-up, muscle-up, L-sit, pistol squat, eerste pull-up) is opgeknipt in kleinere stappen die
 je met progressive overload traint. De **skill tree** laat zien hoe die stappen samen naar
 het einddoel leiden. Per oefening zie je **grafieken** van je beste set en je totale volume.
 
@@ -19,6 +19,8 @@ het einddoel leiden. Per oefening zie je **grafieken** van je beste set en je to
   videolink) en een omschrijving met cues die je zelf kunt aanpassen.
 - **Grafieken.** Per oefening zie je je beste set en je totale volume per training, met de
   richtwaarde als stippellijn. Een 🎯-label verschijnt als je de richtwaarde zonder hulp haalt.
+- **Standaarddoelen toevoegen.** Nieuwe standaarddoelen (zoals *Eerste pull-up*) voeg je toe via
+  Instellingen. Bestaande gebruikers krijgen ze dus niet automatisch.
 - **Ladders aanpassen.** Je kunt doelen en stappen toevoegen, wijzigen, verwijderen en van
   volgorde veranderen, en de voorwaarden zelf instellen.
 - **Data.** Je kunt je data exporteren en importeren als JSON. De app werkt offline.
