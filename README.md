@@ -11,11 +11,29 @@ het einddoel leiden. Per oefening zie je **grafieken** van je beste set en je to
   voorwaarden gehaald zijn. Jij bepaalt zelf wanneer een stap gehaald is (knop *Markeer als gehaald*).
 - **Loggen.** Per set leg je reps of houdtijd vast, plus hulp (band of voetsteun) en extra
   gewicht. Het formulier neemt de instellingen van je vorige training over.
+- **Progressie binnen elke oefening (fases).** Elke stap heeft een reeks sets/reps- of houdtijddoelen,
+  bijvoorbeeld 3×5 → 3×6 → 3×7 → 3×8. Haal je het doel van je huidige fase, dan stelt de app de volgende
+  fase voor, maar jij beslist. Per stap staan de onderbouwing en de bronnen. Waar geen onderbouwing te
+  vinden was, staat de progressie leeg en vul je die zelf in.
+- **Uitvoering.** Per stap een voorbeeldvideo (YouTube wordt in de app afgespeeld, of een eigen foto- of
+  videolink) en een omschrijving met cues die je zelf kunt aanpassen.
 - **Grafieken.** Per oefening zie je je beste set en je totale volume per training, met de
   richtwaarde als stippellijn. Een 🎯-label verschijnt als je de richtwaarde zonder hulp haalt.
 - **Ladders aanpassen.** Je kunt doelen en stappen toevoegen, wijzigen, verwijderen en van
   volgorde veranderen, en de voorwaarden zelf instellen.
 - **Data.** Je kunt je data exporteren en importeren als JSON. De app werkt offline.
+
+## Onderbouwing van de standaardprogressies
+
+- **Herhalingen:** dubbele progressie volgens de r/bodyweightfitness Recommended Routine. Begin op 3×5,
+  voeg elke training een herhaling per set toe tot 3×8, en ga dan naar de volgende stap.
+- **Houdtijden:** 3 sets van 10–30 s; ga door naar de volgende stap bij 30 s (RR L-sit en Skill Day).
+- **Oefeningspecifiek:** waar een bron concrete getallen geeft, gaan die voor. Voorbeelden: pike push-ups
+  van 5×5 naar 3×8–12 (Experience Life), HSPU-negatives 4–5 × 1–4 met 5 s zakken (Box Life),
+  chest-to-wall 3 × 20–30 s vóór balanswerk (GMB).
+- Elke stap is gelabeld als *Uit de bron*, *Algemeen principe toegepast* of leeg (*niets gevonden*).
+- De video's zijn geselecteerd op titel en beschrijving. Controleer of ze passen bij hoe jij de oefening
+  wilt uitvoeren, en vervang ze waar nodig.
 
 ## Opslag
 

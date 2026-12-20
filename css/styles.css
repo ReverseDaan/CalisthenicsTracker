@@ -142,3 +142,27 @@ details summary { padding: 10px 2px; cursor: pointer; border-top: 1px solid var(
 #toast { position: fixed; left: 50%; bottom: calc(84px + var(--safe-b)); transform: translateX(-50%) translateY(20px); opacity: 0;
   background: #2b2b2b; color: var(--text); padding: 10px 16px; border-radius: 999px; transition: all .25s; pointer-events: none; z-index: 10; }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Uitvoering, fases en onderbouwing */
+.desc { white-space: pre-line; line-height: 1.55; }
+.media { margin: 8px 0 14px; display: flex; flex-direction: column; gap: 4px; }
+.media img, .media video { width: 100%; border-radius: 10px; background: #000; }
+.embed { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #000; }
+.embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.phases { list-style: none; margin: 0; padding: 0; counter-reset: ph; }
+.phases li { counter-increment: ph; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); }
+.phases li:first-child { border-top: 0; }
+.phases li > span:first-child::before { content: counter(ph) '. '; color: var(--text-2); }
+.phases li.past > span:first-child { color: var(--text-2); text-decoration: line-through; text-decoration-color: #555; }
+.phases li.current > span:first-child { font-weight: 700; }
+.icon.small { font-size: 13px; color: var(--accent); }
+.suggest { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(10,172,35,.12); border: 1px solid rgba(10,172,35,.5); display: flex; flex-direction: column; gap: 8px; }
+.small-btn { padding: 7px 12px; align-self: flex-start; }
+.sources { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+.sources li { margin: 4px 0; }
+details > summary { cursor: pointer; color: var(--accent); }
+.phase-row { display: grid; grid-template-columns: 64px 72px 1fr 32px; gap: 6px; align-items: end; margin: 8px 0; }
+.phase-row label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--text-2); }
+.link-row { display: grid; grid-template-columns: 1fr 32px; gap: 6px; margin: 8px 0; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.link-row input:nth-child(2) { grid-column: 1; }
+.link-row button { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
