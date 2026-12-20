@@ -2,7 +2,7 @@
 // geconfigureerd en de gebruiker is ingelogd, wordt Firestore de bron.
 //
 // Firestore-structuur:
-//   users/{uid}                 { skills, done, updatedAt }
+//   users/{uid}                 { skills, done, phase, updatedAt }
 //   users/{uid}/logs/{logId}    { date, stepId, sets, note }
 
 import { firebaseConfig } from './firebase-config.js';
@@ -17,15 +17,39 @@ export const firebaseEnabled = Boolean(firebaseConfig.apiKey);
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 export function emptyState() {
-  return { skills: clone(DEFAULT_SKILLS), done: {}, logs: [] };
+  return { skills: clone(DEFAULT_SKILLS), done: {}, phase: {}, logs: [] };
+}
+
+// Brengt oudere data naar het huidige model: fases, media, omschrijving en onderbouwing.
+const DEFAULT_STEPS = Object.fromEntries(DEFAULT_SKILLS.flatMap((sk) => sk.steps.map((st) => [st.id, st])));
+export function migrate(state) {
+  const s = { skills: state.skills || clone(DEFAULT_SKILLS), done: state.done || {}, phase: state.phase || {}, logs: state.logs || [] };
+  for (const sk of s.skills) {
+    for (const st of sk.steps) {
+      if (st.notes && !st.description) st.description = st.notes;
+      delete st.notes;
+      if (!Array.isArray(st.phases)) {
+        const d = DEFAULT_STEPS[st.id];
+        if (d) {
+          Object.assign(st, clone({ phases: d.phases, basis: d.basis, rationale: d.rationale, sources: d.sources, media: d.media }));
+          if (!st.description) st.description = d.description;
+        } else {
+          st.phases = st.sets && st.target ? [{ sets: st.sets, target: st.target }] : [];
+        }
+      }
+      delete st.sets; delete st.target;
+      st.media = st.media || [];
+      st.sources = st.sources || [];
+    }
+  }
+  return s;
 }
 
 function loadLocal() {
   try {
     const raw = localStorage.getItem(LOCAL_KEY);
     if (raw) {
-      const s = JSON.parse(raw);
-      return { skills: s.skills || clone(DEFAULT_SKILLS), done: s.done || {}, logs: s.logs || [] };
+      return migrate(JSON.parse(raw));
     }
   } catch (e) { console.warn('Lokale data niet leesbaar', e); }
   return emptyState();
@@ -91,14 +115,14 @@ export class Store {
     if (!snap.exists()) {
       // Eerste login: neem lokale data mee naar de cloud.
       const local = loadLocal();
-      await fs.setDoc(userRef, { skills: local.skills, done: local.done, updatedAt: Date.now() });
+      await fs.setDoc(userRef, { skills: local.skills, done: local.done, phase: local.phase, updatedAt: Date.now() });
       await Promise.all(local.logs.map((l) => fs.setDoc(fs.doc(db, 'users', u.uid, 'logs', l.id), l)));
       this.state = local;
     } else {
       const d = snap.data();
       const logsSnap = await fs.getDocs(fs.collection(db, 'users', u.uid, 'logs'));
       const logs = logsSnap.docs.map((x) => ({ id: x.id, ...x.data() }));
-      this.state = { skills: d.skills || clone(DEFAULT_SKILLS), done: d.done || {}, logs };
+      this.state = migrate({ skills: d.skills, done: d.done, phase: d.phase, logs });
     }
     saveLocal(this.state); // offline kopie
     this.emit();
@@ -109,7 +133,7 @@ export class Store {
     if (!this.user || !this.fb) return;
     const { fs, db } = this.fb;
     await fs.setDoc(fs.doc(db, 'users', this.user.uid),
-      { skills: this.state.skills, done: this.state.done, updatedAt: Date.now() });
+      { skills: this.state.skills, done: this.state.done, phase: this.state.phase, updatedAt: Date.now() });
   }
 
   // ---------- mutaties ----------
@@ -118,6 +142,12 @@ export class Store {
   toggleDone(stepId) {
     if (this.state.done[stepId]) delete this.state.done[stepId];
     else this.state.done[stepId] = new Date().toISOString().slice(0, 10);
+    this.emit();
+    return this.pushMeta();
+  }
+
+  setPhase(stepId, index) {
+    this.state.phase[stepId] = index;
     this.emit();
     return this.pushMeta();
   }
@@ -145,7 +175,7 @@ export class Store {
 
   async replaceAll(state) {
     const old = this.state.logs;
-    this.state = { skills: state.skills, done: state.done || {}, logs: state.logs || [] };
+    this.state = migrate(state);
     saveLocal(this.state);
     this.emit();
     if (this.user && this.fb) {

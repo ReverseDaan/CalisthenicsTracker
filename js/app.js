@@ -14,7 +14,33 @@ const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: '2-digit' });
 const unit = (step) => (step.type === 'hold' ? 's' : '');
 const unitLong = (step) => (step.type === 'hold' ? 'seconden' : 'herhalingen');
-const targetText = (step) => `${step.sets}× ${step.target}${step.type === 'hold' ? ' sec' : ' reps'}${step.perSide ? ' per kant' : ''}`;
+const phaseText = (step, p) => p ? `${p.sets}× ${p.target}${step.type === 'hold' ? ' sec' : ' reps'}${step.perSide ? ' per kant' : ''}` : 'nog geen doel';
+const phaseIndex = (step) => {
+  const n = (step.phases || []).length;
+  return n ? Math.min(Math.max(0, S().phase[step.id] || 0), n - 1) : -1;
+};
+const currentPhase = (step) => (step.phases || [])[phaseIndex(step)] || null;
+const targetText = (step) => phaseText(step, currentPhase(step));
+const phaseShort = (step) => {
+  const n = (step.phases || []).length;
+  const p = currentPhase(step);
+  return n ? `fase ${phaseIndex(step) + 1}/${n} · ${p.sets}×${p.target}${step.type === 'hold' ? 's' : ''}` : 'nog geen doel';
+};
+
+// YouTube-links omzetten naar een embed; andere links als afbeelding/video/link tonen.
+function youtubeId(url) {
+  const m = String(url).match(/(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|v\/)|youtu\.be\/)([\w-]{11})/);
+  return m ? m[1] : null;
+}
+function mediaHtml(m) {
+  const id = youtubeId(m.url);
+  const cap = m.title ? `<div class="small muted">${esc(m.title)}</div>` : '';
+  if (id) return `<div class="media"><div class="embed"><iframe src="https://www.youtube-nocookie.com/embed/${id}" title="${esc(m.title || 'Video')}" loading="lazy" allowfullscreen allow="encrypted-media; picture-in-picture"></iframe></div>${cap}<a class="small" href="${esc(m.url)}" target="_blank" rel="noopener">Open op YouTube ↗</a></div>`;
+  if (/\.(png|jpe?g|gif|webp|avif)(\?|$)/i.test(m.url)) return `<div class="media"><img src="${esc(m.url)}" alt="${esc(m.title || '')}" loading="lazy">${cap}</div>`;
+  if (/\.(mp4|webm|mov)(\?|$)/i.test(m.url)) return `<div class="media"><video src="${esc(m.url)}" controls playsinline preload="metadata"></video>${cap}</div>`;
+  return `<div class="media"><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title || m.url)} ↗</a></div>`;
+}
+const BASIS_LABEL = { bron: 'Uit de bron', principe: 'Algemeen principe toegepast' };
 
 const S = () => store.state;
 const findSkill = (id) => S().skills.find((s) => s.id === id);
@@ -35,8 +61,12 @@ const logsFor = (stepId) => S().logs.filter((l) => l.stepId === stepId).sort((a,
 const best = (log) => Math.max(0, ...log.sets.map((s) => Number(s.value) || 0));
 const volume = (log) => log.sets.reduce((t, s) => t + (Number(s.value) || 0), 0);
 const unassisted = (s) => !s.assist || s.assist === 'Geen';
-const hitTarget = (step, log) =>
-  log.sets.filter((s) => (Number(s.value) || 0) >= step.target && unassisted(s)).length >= step.sets;
+// Haalde deze training het doel van de fase waarin hij gelogd is?
+const hitTarget = (step, log) => {
+  const p = log.phaseGoal || currentPhase(step);
+  if (!p) return false;
+  return log.sets.filter((s) => (Number(s.value) || 0) >= p.target && unassisted(s)).length >= p.sets;
+};
 function setSummary(step, log) {
   return log.sets.map((s) => {
     let t = `${s.value}${unit(step)}`;
@@ -141,6 +171,27 @@ function viewSkill(id) {
   const maxLv = Math.max(0, ...Object.values(lv));
   const rows = [];
   for (let i = 0; i <= maxLv; i++) rows.push(sk.steps.filter((s) => lv[s.id] === i));
+  // Volgorde binnen een rij: gemiddelde positie van ouders (of anders kinderen), zodat lijnen minder kruisen.
+  const parents = (s) => s.requires || [];
+  const children = (s) => sk.steps.filter((x) => (x.requires || []).includes(s.id)).map((x) => x.id);
+  const xpos = {};
+  const place = (row) => row.forEach((s, i) => { xpos[s.id] = (i + 0.5) / row.length; });
+  rows.forEach(place);
+  const avg = (ids) => { const v = ids.filter((id) => xpos[id] != null).map((id) => xpos[id]); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  for (let it = 0; it < 3; it++) {
+    for (const row of rows) { // van boven naar beneden: volg de ouders
+      const k = new Map(row.map((s) => [s.id, avg(parents(s)) ?? avg(children(s)) ?? xpos[s.id]]));
+      row.sort((a, b) => k.get(a.id) - k.get(b.id)); place(row);
+    }
+    for (const row of [...rows].reverse()) { // van beneden naar boven: volg de kinderen
+      const k = new Map(row.map((s) => [s.id, avg(children(s)) ?? avg(parents(s)) ?? xpos[s.id]]));
+      row.sort((a, b) => k.get(a.id) - k.get(b.id)); place(row);
+    }
+  }
+  for (const row of rows) { // laatste ronde: ouders bepalen
+    const k = new Map(row.map((s) => [s.id, avg(parents(s)) ?? avg(children(s)) ?? xpos[s.id]]));
+    row.sort((a, b) => k.get(a.id) - k.get(b.id)); place(row);
+  }
   const ROW_H = 104, NODE_H = 70;
   const height = rows.length * ROW_H;
   const pos = {};
@@ -161,7 +212,7 @@ function viewSkill(id) {
     return `<a class="node ${st} ${s.goal ? 'goal' : ''}" href="#/step/${esc(s.id)}"
       style="left:${p.x}%;top:${p.y}px;width:${w}%;height:${NODE_H}px">
       <span class="node-name">${s.goal ? '🏁 ' : ''}${esc(s.name)}</span>
-      <span class="node-meta">${st === 'done' ? '✓ gehaald' : esc(targetText(s))}${n ? ` · ${n}×` : ''}</span></a>`;
+      <span class="node-meta">${st === 'done' ? '✓ gehaald' : esc(phaseShort(s))}${n ? ` · ${n}×` : ''}</span></a>`;
   }).join('');
   const p = skillProgress(sk);
   main.innerHTML = `
@@ -187,22 +238,59 @@ function viewStep(stepId) {
   const reqNames = (step.requires || []).map((r) => skill.steps.find((s) => s.id === r)).filter(Boolean);
   const nextSteps = skill.steps.filter((s) => (s.requires || []).includes(step.id));
   const chartData = logs.map((l) => ({ date: l.date, best: best(l), volume: volume(l), log: l }));
+  const phases = step.phases || [];
+  const pi = phaseIndex(step);
+  const cur = currentPhase(step);
+  const last = logs[logs.length - 1];
+  const lastHit = last && cur && hitTarget(step, { ...last, phaseGoal: cur });
+  const editHref = `#/edit/${encodeURIComponent(skill.id)}/${encodeURIComponent(step.id)}`;
+
+  let suggestion = '';
+  if (lastHit && pi < phases.length - 1) {
+    suggestion = `<div class="suggest">🎯 Je haalde ${esc(phaseText(step, cur))} op ${fmtDate(last.date)}. Klaar voor fase ${pi + 2} (${esc(phaseText(step, phases[pi + 1]))})?
+      <button class="btn primary small-btn" data-action="phase" data-id="${esc(step.id)}" data-to="${pi + 1}">Naar fase ${pi + 2}</button></div>`;
+  } else if (lastHit && st !== 'done') {
+    suggestion = `<div class="suggest">🎯 Laatste fase gehaald. Klaar om deze stap als gehaald te markeren?</div>`;
+  }
+
+  const phaseList = phases.length ? `<ol class="phases">${phases.map((p, i) => `
+      <li class="${i < pi ? 'past' : i === pi ? 'current' : ''}">
+        <span>${esc(phaseText(step, p))}${p.label ? ` <span class="muted">· ${esc(p.label)}</span>` : ''}</span>
+        ${i === pi ? '<span class="chip">huidig</span>' : `<button class="icon small" data-action="phase" data-id="${esc(step.id)}" data-to="${i}" aria-label="Kies fase ${i + 1}">kies</button>`}
+      </li>`).join('')}</ol>`
+    : `<p class="muted">Nog geen progressie ingesteld. ${step.basis == null ? 'Er is geen onderbouwde sets/reps-opbouw gevonden voor deze oefening; ' : ''}<a href="${editHref}">vul zelf fases in</a>.</p>`;
+
   main.innerHTML = `
     <div class="card">
       <div class="row between"><span class="badge ${st}">${{ done: '✓ Gehaald', open: 'Open', locked: 'Nog niet open' }[st]}</span>
         <span class="muted">${esc(skill.name)}</span></div>
       <h2 class="mt">${esc(step.name)}</h2>
-      <div class="target">Richtwaarde: <b>${esc(targetText(step))}</b></div>
-      ${step.notes ? `<p class="muted">${esc(step.notes)}</p>` : ''}
+      <div class="target">Huidig doel: <b>${esc(targetText(step))}</b>${phases.length ? ` <span class="muted">(fase ${pi + 1} van ${phases.length})</span>` : ''}</div>
       ${reqNames.length ? `<div class="small">Bouwt voort op: ${reqNames.map((r) => `<a href="#/step/${esc(r.id)}">${esc(r.name)}</a>`).join(', ')}</div>` : ''}
       ${nextSteps.length ? `<div class="small">Opent: ${nextSteps.map((r) => `<a href="#/step/${esc(r.id)}">${esc(r.name)}</a>`).join(', ')}</div>` : ''}
+      ${suggestion}
       <div class="row gap mt">
         <a class="btn primary" href="#/log/${esc(step.id)}">+ Training loggen</a>
         <button class="btn ${st === 'done' ? 'ghost' : ''}" data-action="toggle-done" data-id="${esc(step.id)}">
-          ${st === 'done' ? 'Markering ongedaan maken' : 'Markeer als gehaald'}</button>
+          ${st === 'done' ? 'Markering ongedaan maken' : 'Markeer stap als gehaald'}</button>
       </div>
       ${st === 'done' ? `<div class="small mt">Gehaald op ${fmtDate(S().done[step.id])}</div>` : ''}
     </div>
+
+    <div class="card"><div class="row between"><h3>Uitvoering</h3><a class="small" href="${editHref}">Aanpassen</a></div>
+      ${(step.media || []).length ? step.media.map(mediaHtml).join('') : `<p class="muted small">Geen voorbeeld gevonden. <a href="${editHref}">Voeg zelf een foto- of videolink toe</a>.</p>`}
+      <h3 class="mt">Omschrijving &amp; cues</h3>
+      ${step.description ? `<div class="desc">${esc(step.description)}</div>` : `<p class="muted small">Nog geen omschrijving. <a href="${editHref}">Voeg cues toe</a>.</p>`}
+    </div>
+
+    <div class="card"><div class="row between"><h3>Progressie binnen deze oefening</h3><a class="small" href="${editHref}">Aanpassen</a></div>
+      ${phaseList}
+      <details class="mt"><summary class="small">Onderbouwing${step.basis ? ` · ${esc(BASIS_LABEL[step.basis] || '')}` : ''}</summary>
+        ${step.rationale ? `<p class="small">${esc(step.rationale)}</p>` : '<p class="small muted">Geen onderbouwing ingevuld.</p>'}
+        ${(step.sources || []).length ? `<ul class="sources">${step.sources.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title || x.url)}</a></li>`).join('')}</ul>` : ''}
+      </details>
+    </div>
+
     ${logs.length ? `
       <div class="card"><h3>Beste set per training <span class="muted">(${unitLong(step)})</span></h3>
         <div class="chart" data-chart="best"></div></div>
@@ -211,15 +299,17 @@ function viewStep(stepId) {
     <div class="card"><h3>Geschiedenis</h3>
       ${logs.length ? `<ul class="history">${logs.slice().reverse().map((l) => `
         <li><div class="row between"><b>${fmtDate(l.date)}</b>
-          <span>${hitTarget(step, l) ? '<span class="chip ok">🎯 richtwaarde</span>' : ''}
+          <span>${hitTarget(step, l) ? '<span class="chip ok">🎯 doel gehaald</span>' : ''}
           <button class="icon" data-action="del-log" data-id="${esc(l.id)}" aria-label="Verwijder">🗑</button></span></div>
-          <div>${setSummary(step, l)}</div>${l.note ? `<div class="muted small">${esc(l.note)}</div>` : ''}</li>`).join('')}</ul>`
+          <div>${setSummary(step, l)}</div>
+          ${l.phaseGoal ? `<div class="small muted">Doel toen: ${esc(phaseText(step, l.phaseGoal))}</div>` : ''}
+          ${l.note ? `<div class="muted small">${esc(l.note)}</div>` : ''}</li>`).join('')}</ul>`
         : '<p class="muted">Nog niets gelogd voor deze oefening.</p>'}
     </div>`;
   if (logs.length) {
     const u = unit(step);
     const tip = (d) => `<b>${fmtDate(d.date)}</b><br>${setSummary(step, d.log)}`;
-    attachChart(main.querySelector('[data-chart="best"]'), chartData, 'best', u, tip, step.target);
+    attachChart(main.querySelector('[data-chart="best"]'), chartData, 'best', u, tip, cur ? cur.target : null);
     attachChart(main.querySelector('[data-chart="volume"]'), chartData, 'volume', u, tip);
   }
 }
@@ -232,7 +322,7 @@ function viewLog(stepId) {
     const groups = S().skills.map((sk) => {
       const open = sk.steps.filter((s) => status(sk, s) === 'open');
       const rest = sk.steps.filter((s) => status(sk, s) !== 'open');
-      const li = (s) => `<a class="pick ${status(sk, s)}" href="#/log/${esc(s.id)}"><span>${esc(s.name)}</span><span class="muted small">${esc(targetText(s))}</span></a>`;
+      const li = (s) => `<a class="pick ${status(sk, s)}" href="#/log/${esc(s.id)}"><span>${esc(s.name)}</span><span class="muted small">${esc(phaseShort(s))}</span></a>`;
       return `<div class="card"><h3>${esc(sk.emoji || '')} ${esc(sk.name)}</h3>
         ${open.map(li).join('')}
         ${rest.length ? `<details><summary class="muted small">Overige stappen (${rest.length})</summary>${rest.map(li).join('')}</details>` : ''}</div>`;
@@ -242,11 +332,12 @@ function viewLog(stepId) {
   }
   const { step } = f;
   const last = logsFor(step.id).slice(-1)[0];
-  const n = last ? last.sets.length : step.sets;
+  const cur = currentPhase(step);
+  const n = cur ? cur.sets : last ? last.sets.length : 3;
   const rowHtml = (i, s = {}) => `
     <div class="set-row" data-row>
       <span class="set-n">${i + 1}</span>
-      <label><span>${step.type === 'hold' ? 'Sec' : 'Reps'}</span><input type="number" inputmode="numeric" min="0" name="value" value="${esc(s.value ?? '')}" placeholder="${step.target}"></label>
+      <label><span>${step.type === 'hold' ? 'Sec' : 'Reps'}</span><input type="number" inputmode="numeric" min="0" name="value" value="${esc(s.value ?? '')}" placeholder="${cur ? cur.target : ''}"></label>
       <label><span>Hulp</span><select name="assist">${ASSIST_OPTIONS.map((o) => `<option ${o === (s.assist || 'Geen') ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>
       <label class="kg"><span>Kg</span><input type="number" inputmode="decimal" step="0.5" name="weight" value="${s.weight ? esc(s.weight) : ''}" placeholder="0"></label>
     </div>`;
@@ -254,7 +345,7 @@ function viewLog(stepId) {
   main.innerHTML = `
     <form class="card" id="logform">
       <h2>${esc(step.name)}</h2>
-      <div class="target">Richtwaarde: <b>${esc(targetText(step))}</b></div>
+      <div class="target">Doel: <b>${esc(targetText(step))}</b>${cur && step.phases.length > 1 ? ` <span class="muted">(fase ${phaseIndex(step) + 1}/${step.phases.length})</span>` : ''}</div>
       ${last ? `<div class="small muted">Vorige keer (${fmtDate(last.date)}): ${setSummary(step, last)}</div>` : ''}
       <label class="field"><span>Datum</span><input type="date" name="date" value="${today()}" required></label>
       <div id="rows">${Array.from({ length: n }, (_, i) => rowHtml(i, prefill[i])).join('')}</div>
@@ -280,7 +371,9 @@ function viewLog(stepId) {
       weight: Number(r.querySelector('[name=weight]').value) || 0,
     })).filter((s) => s.value > 0);
     if (!sets.length) { toast('Vul minstens één set in'); return; }
-    await store.addLog({ id: uid(), stepId: step.id, date: fd.get('date'), sets, note: fd.get('note') || '', created: Date.now() });
+    const log = { id: uid(), stepId: step.id, date: fd.get('date'), sets, note: fd.get('note') || '', created: Date.now() };
+    if (cur) log.phaseGoal = { sets: cur.sets, target: cur.target };
+    await store.addLog(log);
     toast('Opgeslagen 💪');
     go(`#/step/${encodeURIComponent(step.id)}`);
   };
@@ -361,7 +454,7 @@ function viewEditSkill(skillId) {
       ${sk.steps.map((s, i) => `
         <div class="edit-step">
           <a href="#/edit/${esc(sk.id)}/${esc(s.id)}"><b>${s.goal ? '🏁 ' : ''}${esc(s.name)}</b>
-            <div class="small muted">Niveau ${lv[s.id] + 1} · ${esc(targetText(s))}</div></a>
+            <div class="small muted">Niveau ${lv[s.id] + 1} · ${esc(phaseShort(s))}</div></a>
           <div class="row"><button class="icon" data-action="move" data-dir="-1" data-i="${i}" aria-label="Omhoog">↑</button>
             <button class="icon" data-action="move" data-dir="1" data-i="${i}" aria-label="Omlaag">↓</button></div>
         </div>`).join('')}
@@ -394,7 +487,9 @@ function viewEditStep(skillId, stepId) {
   const sk = findSkill(skillId);
   if (!sk) return go('#/settings');
   const isNew = stepId === 'new';
-  const step = isNew ? { id: uid(), name: '', type: 'reps', sets: 3, target: 8, requires: [] } : sk.steps.find((s) => s.id === stepId);
+  const step = isNew
+    ? { id: uid(), name: '', type: 'reps', requires: [], phases: [], media: [], sources: [], description: '', rationale: '', basis: null }
+    : sk.steps.find((s) => s.id === stepId);
   if (!step) return go(`#/edit/${skillId}`);
   setChrome(isNew ? 'Nieuwe stap' : 'Stap aanpassen', true, 'settings');
   // Stappen die van deze stap afhangen mogen geen voorwaarde worden (voorkomt cycli).
@@ -402,37 +497,109 @@ function viewEditStep(skillId, stepId) {
   const walk = (id) => sk.steps.forEach((s) => { if ((s.requires || []).includes(id) && !dependents.has(s.id)) { dependents.add(s.id); walk(s.id); } });
   walk(step.id);
   const candidates = sk.steps.filter((s) => s.id !== step.id && !dependents.has(s.id));
+
+  const phaseRow = (p = {}) => `<div class="phase-row" data-phase>
+      <label><span>Sets</span><input type="number" min="1" inputmode="numeric" name="p-sets" value="${esc(p.sets ?? '')}"></label>
+      <label><span class="unit-label">${step.type === 'hold' ? 'Sec' : 'Reps'}</span><input type="number" min="1" inputmode="numeric" name="p-target" value="${esc(p.target ?? '')}"></label>
+      <label class="grow"><span>Label (optioneel)</span><input name="p-label" value="${esc(p.label || '')}" placeholder="bijv. lagere box"></label>
+      <button type="button" class="icon" data-rm aria-label="Verwijder fase">✕</button></div>`;
+  const mediaRow = (m = {}) => `<div class="link-row" data-media>
+      <input name="m-url" type="url" value="${esc(m.url || '')}" placeholder="https://… (YouTube, foto of video)">
+      <input name="m-title" value="${esc(m.title || '')}" placeholder="Titel (optioneel)">
+      <button type="button" class="icon" data-rm aria-label="Verwijder link">✕</button></div>`;
+  const sourceRow = (x = {}) => `<div class="link-row" data-source>
+      <input name="s-url" type="url" value="${esc(x.url || '')}" placeholder="https://…">
+      <input name="s-title" value="${esc(x.title || '')}" placeholder="Wat zegt de bron?">
+      <button type="button" class="icon" data-rm aria-label="Verwijder bron">✕</button></div>`;
+
   main.innerHTML = `
-    <form class="card" id="stepform">
-      <label class="field"><span>Naam</span><input name="name" value="${esc(step.name)}" required></label>
-      <div class="row gap">
-        <label class="field grow"><span>Type</span><select name="type">
+    <form id="stepform">
+      <div class="card">
+        <label class="field"><span>Naam</span><input name="name" value="${esc(step.name)}" required></label>
+        <label class="field"><span>Type</span><select name="type">
           <option value="reps" ${step.type === 'reps' ? 'selected' : ''}>Herhalingen</option>
           <option value="hold" ${step.type === 'hold' ? 'selected' : ''}>Houdtijd (sec)</option></select></label>
-        <label class="field narrow"><span>Sets</span><input type="number" min="1" name="sets" value="${esc(step.sets)}" required></label>
-        <label class="field narrow"><span>Richtwaarde</span><input type="number" min="1" name="target" value="${esc(step.target)}" required></label>
+        <label class="check"><input type="checkbox" name="perSide" ${step.perSide ? 'checked' : ''}> Per kant (links/rechts)</label>
+        <label class="check"><input type="checkbox" name="goal" ${step.goal ? 'checked' : ''}> Dit is het einddoel 🏁</label>
       </div>
-      <label class="check"><input type="checkbox" name="perSide" ${step.perSide ? 'checked' : ''}> Per kant (links/rechts)</label>
-      <label class="check"><input type="checkbox" name="goal" ${step.goal ? 'checked' : ''}> Dit is het einddoel 🏁</label>
-      <label class="field"><span>Notities</span><textarea name="notes" rows="2">${esc(step.notes || '')}</textarea></label>
-      <fieldset><legend>Bouwt voort op</legend>
+
+      <div class="card"><h3>Omschrijving &amp; cues</h3>
+        <label class="field"><span>Hoe voer je de oefening uit? Plak hier gerust cues die je online vindt.</span>
+          <textarea name="description" rows="6">${esc(step.description || '')}</textarea></label>
+      </div>
+
+      <div class="card"><h3>Voorbeeld (foto of video)</h3>
+        <p class="small muted">YouTube-links worden in de app afgespeeld. Links naar een .jpg/.png/.mp4 worden direct getoond.</p>
+        <div id="media-rows">${(step.media || []).map(mediaRow).join('')}</div>
+        <button type="button" class="btn ghost" data-add="media">+ Link toevoegen</button>
+      </div>
+
+      <div class="card"><h3>Progressie (fases)</h3>
+        <p class="small muted">Van makkelijk naar moeilijk. Je doel in de app is steeds de fase waarin je zit.</p>
+        <div id="phase-rows">${(step.phases || []).map(phaseRow).join('')}</div>
+        <button type="button" class="btn ghost" data-add="phase">+ Fase toevoegen</button>
+      </div>
+
+      <div class="card"><h3>Onderbouwing</h3>
+        <label class="field"><span>Basis</span><select name="basis">
+          <option value="" ${!step.basis ? 'selected' : ''}>Eigen keuze / onbekend</option>
+          <option value="bron" ${step.basis === 'bron' ? 'selected' : ''}>Uit de bron</option>
+          <option value="principe" ${step.basis === 'principe' ? 'selected' : ''}>Algemeen principe toegepast</option></select></label>
+        <label class="field"><span>Toelichting</span><textarea name="rationale" rows="3">${esc(step.rationale || '')}</textarea></label>
+        <div class="small muted">Bronnen</div>
+        <div id="source-rows">${(step.sources || []).map(sourceRow).join('')}</div>
+        <button type="button" class="btn ghost" data-add="source">+ Bron toevoegen</button>
+      </div>
+
+      <div class="card"><fieldset><legend>Bouwt voort op</legend>
         ${candidates.length ? candidates.map((c) => `<label class="check"><input type="checkbox" name="req" value="${esc(c.id)}" ${(step.requires || []).includes(c.id) ? 'checked' : ''}> ${esc(c.name)}</label>`).join('') : '<p class="muted small">Geen andere stappen.</p>'}
-      </fieldset>
+      </fieldset></div>
+
       <button class="btn primary block" type="submit">Opslaan</button>
       ${isNew ? '' : '<button class="btn danger block mt" type="button" data-action="del-step">Stap verwijderen</button>'}
     </form>`;
   const form = main.querySelector('#stepform');
+  const adders = { media: ['#media-rows', mediaRow], phase: ['#phase-rows', phaseRow], source: ['#source-rows', sourceRow] };
+  form.addEventListener('click', (e) => {
+    const add = e.target.closest('[data-add]');
+    if (add) {
+      const [sel, fn] = adders[add.dataset.add];
+      const wrap = form.querySelector(sel);
+      let init = {};
+      if (add.dataset.add === 'phase' && wrap.lastElementChild) {
+        // Nieuwe fase: zelfde sets, doel iets hoger dan de vorige.
+        const r = wrap.lastElementChild;
+        init = { sets: r.querySelector('[name=p-sets]').value, target: (Number(r.querySelector('[name=p-target]').value) || 0) + (form.type.value === 'hold' ? 5 : 1) };
+      }
+      wrap.insertAdjacentHTML('beforeend', fn(init));
+    }
+    const rm = e.target.closest('[data-rm]');
+    if (rm) rm.parentElement.remove();
+  });
+  form.type.addEventListener('change', () => form.querySelectorAll('.unit-label').forEach((x) => { x.textContent = form.type.value === 'hold' ? 'Sec' : 'Reps'; }));
   form.onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(form);
+    const val = (el, n) => el.querySelector(`[name=${n}]`).value.trim();
+    const phases = [...form.querySelectorAll('[data-phase]')].map((r) => {
+      const p = { sets: Number(val(r, 'p-sets')), target: Number(val(r, 'p-target')) };
+      const label = val(r, 'p-label');
+      if (label) p.label = label;
+      return p;
+    }).filter((p) => p.sets > 0 && p.target > 0);
+    const media = [...form.querySelectorAll('[data-media]')].map((r) => ({ url: val(r, 'm-url'), title: val(r, 'm-title') })).filter((m) => m.url);
+    const sources = [...form.querySelectorAll('[data-source]')].map((r) => ({ url: val(r, 's-url'), title: val(r, 's-title') })).filter((x) => x.url);
     Object.assign(step, {
-      name: fd.get('name'), type: fd.get('type'), sets: Number(fd.get('sets')), target: Number(fd.get('target')),
-      perSide: fd.get('perSide') === 'on', goal: fd.get('goal') === 'on', notes: fd.get('notes'), requires: fd.getAll('req'),
+      name: fd.get('name'), type: fd.get('type'), perSide: fd.get('perSide') === 'on', goal: fd.get('goal') === 'on',
+      description: fd.get('description'), rationale: fd.get('rationale'), basis: fd.get('basis') || null,
+      phases, media, sources, requires: fd.getAll('req'),
     });
     if (isNew) sk.steps.push(step);
+    // Houd de huidige fase binnen het bereik.
+    if (S().phase[step.id] >= phases.length) S().phase[step.id] = Math.max(0, phases.length - 1);
     await store.setSkills(S().skills);
     toast('Opgeslagen');
-    go(`#/edit/${encodeURIComponent(sk.id)}`);
+    history.back();
   };
   const del = form.querySelector('[data-action="del-step"]');
   if (del) del.onclick = async () => {
@@ -450,6 +617,7 @@ main.addEventListener('click', async (e) => {
   if (!el) return;
   const act = el.dataset.action;
   if (act === 'toggle-done') { await store.toggleDone(el.dataset.id); render(); }
+  else if (act === 'phase') { await store.setPhase(el.dataset.id, Number(el.dataset.to)); render(); }
   else if (act === 'del-log') { if (confirm('Deze training verwijderen?')) { await store.deleteLog(el.dataset.id); render(); } }
   else if (act === 'signin') store.signIn();
   else if (act === 'signout') store.signOut();
