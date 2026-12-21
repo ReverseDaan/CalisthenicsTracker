@@ -1,7 +1,7 @@
 # CalisthenicsTracker
 
 Een PWA om je progressie naar complexe calisthenics-skills bij te houden. Elk doel
-(handstand push-up, muscle-up, L-sit, pistol squat, eerste pull-up) is opgeknipt in kleinere stappen die
+(handstand push-up, muscle-up, L-sit, pistol squat, front lever, eerste pull-up) is opgeknipt in kleinere stappen die
 je met progressive overload traint. De **skill tree** laat zien hoe die stappen samen naar
 het einddoel leiden. Per oefening zie je **grafieken** van je beste set en je totale volume.
 
@@ -19,6 +19,14 @@ het einddoel leiden. Per oefening zie je **grafieken** van je beste set en je to
   videolink) en een omschrijving met cues die je zelf kunt aanpassen.
 - **Grafieken.** Per oefening zie je je beste set en je totale volume per training, met de
   richtwaarde als stippellijn. Een 🎯-label verschijnt als je de richtwaarde zonder hulp haalt.
+- **Trainingsschema.** Je weekschema per dag (sets × reps, rust), met oefeningen gekoppeld aan een stap
+  of hoofddoel. Per dag kun je "Vandaag gedaan" afvinken. Een sjabloon voor een Push/Pull/Legs-schema
+  van 5 dagen is meteen te laden.
+- **Tijd.** Per oefening een schatting (sets × (werktijd + rust), ±3 s per herhaling) die je zelf kunt
+  overschrijven, plus de tijd per dag en per doel. Kies "Tijd beschikbaar" bij een dag om te zien
+  wat er past; oefeningen op *Extra* vallen als eerste af.
+- **Belasting per doel.** Gepland per week (dagen, sets, minuten) en werkelijk, als gemiddelde over de
+  laatste 4 weken, op basis van je logs en afgevinkte dagen.
 - **Standaarddoelen toevoegen.** Nieuwe standaarddoelen (zoals *Eerste pull-up*) voeg je toe via
   Instellingen. Bestaande gebruikers krijgen ze dus niet automatisch.
 - **Ladders aanpassen.** Je kunt doelen en stappen toevoegen, wijzigen, verwijderen en van
@@ -68,7 +76,8 @@ Verhoog na elke release `VERSION` in `sw.js`, zodat telefoons de nieuwe versie o
 
 ```
 index.html            app-shell
-css/styles.css        styling (donker thema)
+css/styles.css        styling
+fonts/                Archivo en Barlow Condensed (zelf gehost, SIL OFL)
 js/app.js             schermen en routing
 js/store.js           opslag (lokaal + Firestore)
 js/chart.js           SVG-grafieken

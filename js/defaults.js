@@ -58,7 +58,6 @@ export const DEFAULT_SKILLS = [
   {
     id: 'hspu',
     name: 'Handstand push-up',
-    emoji: '🤸',
     steps: [
       {
         id: 'hspu-wallplank', name: 'Wall plank (voeten tegen muur)', type: 'hold', requires: [],
@@ -70,7 +69,16 @@ export const DEFAULT_SKILLS = [
         media: [],
       },
       {
-        id: 'hspu-pike', name: 'Pike push-up', type: 'reps', requires: [],
+        id: 'hspu-bandpike', name: 'Band-assisted pike push-up', type: 'reps', assisted: true, requires: [],
+        description: 'Pike push-up met een weerstandsband als ondersteuning, zodat je de volledige range kunt maken.\n• Volledige range: hoofd naar de grond, terug tot gestrekte armen\n• Steeds minder ondersteuning (lichtere band)\n• Log de band bij "Hulp"',
+        phases: [{ sets: 3, target: 5 }, { sets: 3, target: 6, label: 'dan lichtere band en terug naar 3×5' }],
+        basis: 'schema',
+        rationale: 'Uit je eigen trainingsschema: 3×5–6 met volledige range en steeds minder ondersteuning.',
+        sources: [],
+        media: [yt('w589Ft765ss', 'Banded Pike Push Up')],
+      },
+      {
+        id: 'hspu-pike', name: 'Pike push-up', type: 'reps', requires: ['hspu-bandpike'],
         description: 'Heupen hoog (omgekeerde V), handen iets breder dan schouderbreedte.\n• Zak met je hoofd vóór je handen naar de grond (driehoek hoofd–handen)\n• Ellebogen naar achteren, niet wijd uit\n• Druk terug tot gestrekte armen en duw de schouders actief omhoog',
         phases: [{ sets: 5, target: 5 }, { sets: 3, target: 8 }, { sets: 3, target: 10 }, { sets: 3, target: 12 }],
         basis: 'bron',
@@ -159,7 +167,6 @@ export const DEFAULT_SKILLS = [
   {
     id: 'mu',
     name: 'Muscle-up',
-    emoji: '💪',
     steps: [
       {
         id: 'mu-pullup', name: 'Pull-up', type: 'reps', requires: [],
@@ -247,7 +254,6 @@ export const DEFAULT_SKILLS = [
   {
     id: 'lsit',
     name: 'L-sit',
-    emoji: '🪑',
     steps: [
       {
         id: 'lsit-support', name: 'Support hold', type: 'hold', requires: [],
@@ -326,7 +332,6 @@ export const DEFAULT_SKILLS = [
   {
     id: 'pistol',
     name: 'Pistol squat',
-    emoji: '🦵',
     steps: [
       {
         id: 'pistol-deep', name: 'Diepe squat', type: 'reps', requires: [],
@@ -378,7 +383,6 @@ export const DEFAULT_SKILLS = [
   {
     id: 'pullup',
     name: 'Eerste pull-up',
-    emoji: '🧗',
     steps: [
       {
         id: 'pu-latpull', name: 'Lat pulldown', type: 'reps', requires: [],
@@ -451,6 +455,57 @@ export const DEFAULT_SKILLS = [
       },
     ],
   },
+  {
+    id: 'fl',
+    name: 'Front lever',
+    steps: [
+      {
+        id: 'fl-tuck', name: 'Tuck front lever', type: 'hold', requires: [],
+        description: 'Hang met gestrekte armen, knieën strak tegen je borst, rug horizontaal.\n• Heupen op schouderhoogte\n• Armen gestrekt, schouders omlaag gedrukt\n• Hollow: onderrug niet hol',
+        phases: [{ sets: 3, target: 8 }, { sets: 3, target: 10 }, { sets: 3, target: 12 }, { sets: 3, target: 15 }],
+        basis: 'schema',
+        rationale: 'Uit je eigen trainingsschema: 3×8–15 s. Ga naar de volgende variant zodra je 3×15 s gecontroleerd kunt vasthouden; begin eventueel met bandondersteuning.',
+        sources: [],
+        media: [yt('BwhZYpIdhro', 'Go From Zero to Tuck Front Lever')],
+      },
+      {
+        id: 'fl-advtuck', name: 'Advanced tuck front lever', type: 'hold', requires: ['fl-tuck'],
+        description: 'Als de tuck front lever, maar met een open heuphoek: knieën verder van je borst, rug plat.\n• Rug blijft horizontaal en plat',
+        phases: [{ sets: 3, target: 8 }, { sets: 3, target: 10 }, { sets: 3, target: 12 }, { sets: 3, target: 15 }],
+        basis: 'schema',
+        rationale: 'Uit je eigen trainingsschema: 3×8–15 s. Ga naar de volgende variant zodra je 3×15 s gecontroleerd kunt vasthouden; begin eventueel met bandondersteuning.',
+        sources: [],
+        media: [yt('sq0pn-Ao6BE', 'Front Lever Step 2: Advanced Tuck Lever')],
+      },
+      {
+        id: 'fl-oneleg', name: 'One-leg front lever', type: 'hold', requires: ['fl-advtuck'],
+        description: 'Eén been volledig gestrekt, het andere in advanced tuck. Wissel af per set.\n• Heupen niet laten zakken',
+        phases: [{ sets: 3, target: 8 }, { sets: 3, target: 10 }, { sets: 3, target: 12 }, { sets: 3, target: 15 }],
+        basis: 'schema',
+        rationale: 'Uit je eigen trainingsschema: 3×8–15 s. Ga naar de volgende variant zodra je 3×15 s gecontroleerd kunt vasthouden; begin eventueel met bandondersteuning.',
+        sources: [],
+        media: [yt('HzcWRdP78Wo', 'One Leg Front Lever Hold (Bar)')],
+      },
+      {
+        id: 'fl-straddle', name: 'Straddle front lever', type: 'hold', requires: ['fl-oneleg'],
+        description: 'Beide benen gestrekt en wijd gespreid, lichaam horizontaal.\n• Hoe wijder de benen, hoe makkelijker',
+        phases: [{ sets: 3, target: 8 }, { sets: 3, target: 10 }, { sets: 3, target: 12 }, { sets: 3, target: 15 }],
+        basis: 'schema',
+        rationale: 'Uit je eigen trainingsschema: 3×8–15 s. Ga naar de volgende variant zodra je 3×15 s gecontroleerd kunt vasthouden; begin eventueel met bandondersteuning.',
+        sources: [],
+        media: [yt('yUc5Lxe80c8', 'How to do a Straddle Front Lever')],
+      },
+      {
+        id: 'fl-goal', name: 'Full front lever', type: 'hold', requires: ['fl-straddle'], goal: true,
+        description: 'Lichaam volledig gestrekt en horizontaal, benen gesloten.',
+        phases: [{ sets: 3, target: 8 }, { sets: 3, target: 10 }, { sets: 3, target: 12 }, { sets: 3, target: 15 }],
+        basis: 'schema',
+        rationale: 'Uit je eigen trainingsschema: 3×8–15 s. Ga naar de volgende variant zodra je 3×15 s gecontroleerd kunt vasthouden; begin eventueel met bandondersteuning.',
+        sources: [],
+        media: [yt('7jGhQ2N7UeM', 'Full Front Lever Tutorial')],
+      },
+    ],
+  },
 ];
 
 export const ASSIST_OPTIONS = [
@@ -463,3 +518,58 @@ export const ASSIST_OPTIONS = [
 ];
 
 export const GENERAL_SOURCES = [S.RR, S.ACSM];
+
+// Stappen die later aan bestaande standaarddoelen zijn toegevoegd. Bestaande gebruikers krijgen ze
+// eenmalig, zolang ze het doel hebben en de stap nog niet eerder hebben gezien.
+export const ADDED_STEPS = [{ skill: 'hspu', step: 'hspu-bandpike', before: 'hspu-pike' }];
+
+// Sjabloon: Push/Pull/Legs-schema (5 dagen). link = 'step:<id>' | 'goal:<id>' | '' (overig)
+const it = (name, sets, reps, rest, link = '', priority = 'kern') => ({ name, sets, reps, rest, link, priority });
+export const SCHEDULE_TEMPLATE = {
+  name: 'Push/Pull/Legs – 5 dagen',
+  days: [
+    { day: 'Maandag', title: 'Push 1', focus: 'Handstand en verticale push', items: [
+      it('Chest-to-wall handstand shrugs', 2, '10', '60 sec', 'goal:hspu'),
+      it('Vrije handstand', null, '20 min', '—', 'step:hspu-free'),
+      it('Band-assisted pike push-ups', 3, '5–6', '2–3 min', 'step:hspu-bandpike'),
+      it('Dips', 2, 'falen', '2–3 min', 'step:mu-dip'),
+      it('German hang', 2, '10–15 sec', '60 sec', '', 'extra'),
+    ] },
+    { day: 'Dinsdag', title: 'Pull 1', focus: 'Front lever en maximale trekkracht', items: [
+      it('Tuck front lever hold', 3, '8–15 sec', '2 min', 'step:fl-tuck'),
+      it('Weighted pull-ups', 4, '5', '3 min', 'step:mu-pullup'),
+      it('Chest-supported rows', 2, 'falen', '2 min'),
+      it('Face pulls', 3, '12', '90 sec', '', 'extra'),
+      it('Weighted hanging knee raises', 2, 'falen', '90 sec', 'goal:lsit'),
+      it('Dead hang', 2, '30 sec', '60 sec', '', 'extra'),
+    ] },
+    { day: 'Woensdag', title: 'Lower + Core', focus: 'Pistol squat en L-sit', items: [
+      it('Box pistol squats (45 cm)', 4, '4–6 per been', '2 min', 'step:pistol-box'),
+      it('Romanian deadlifts', 3, '8–12', '2 min'),
+      it('Hamstring curls', 3, '10–12', '90 sec'),
+      it('Calf raises', 3, '15–20', '60 sec', '', 'extra'),
+      it('Tibialis raises', 2, '15–20', '60 sec', '', 'extra'),
+      it('Tuck L-sit', 3, '8–15 sec', '90 sec', 'step:lsit-tuck'),
+      it('Hanging L-hold', 3, '6–10 sec', '90 sec', 'goal:lsit'),
+      it('Seated compression lifts', 2, '5 per been', '60 sec', 'step:lsit-compress'),
+      it('Ankle rocks', null, '15 per enkel', '—', '', 'extra'),
+      it('90/90 hip transitions', null, '8 per kant', '—', '', 'extra'),
+    ] },
+    { day: 'Donderdag', title: 'Push 2', focus: 'Handstand en pushkracht', items: [
+      it('Chest-to-wall handstand shrugs', 2, '10', '60 sec', 'goal:hspu'),
+      it('Vrije handstand', null, '15 min', '—', 'step:hspu-free'),
+      it('Wall shoulder taps', 3, '6–10', '90 sec', 'goal:hspu'),
+      it('Band-assisted pike push-ups', 3, '5–6', '2–3 min', 'step:hspu-bandpike'),
+      it('Weighted dips', 2, 'falen', '3 min', 'step:mu-dip'),
+      it('Tuck L-sit', 3, '8–15 sec', '90 sec', 'step:lsit-tuck'),
+    ] },
+    { day: 'Vrijdag', title: 'Pull 2', focus: 'Front lever en explosiviteit', items: [
+      it('Tuck front lever hold', 3, '8–15 sec', '2 min', 'step:fl-tuck'),
+      it('Explosive high pull-ups', 4, '3', '2–3 min', 'step:mu-explosive'),
+      it('Pull-ups', 3, '6', '2 min', 'step:mu-pullup'),
+      it('Chest-supported rows', 2, 'falen', '2 min'),
+      it('Weighted hanging knee raises', 2, 'falen', '90 sec', 'goal:lsit'),
+      it('Hanging L-hold', 3, '6–10 sec', '90 sec', 'goal:lsit'),
+    ] },
+  ],
+};

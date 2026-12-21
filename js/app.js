@@ -1,5 +1,5 @@
 import { Store, firebaseEnabled, emptyState } from './store.js';
-import { ASSIST_OPTIONS, DEFAULT_SKILLS } from './defaults.js';
+import { ASSIST_OPTIONS, DEFAULT_SKILLS, SCHEDULE_TEMPLATE } from './defaults.js';
 import { lineChart, attachChart } from './chart.js';
 
 const store = new Store();
@@ -10,7 +10,7 @@ const backBtn = document.getElementById('back');
 // ---------- helpers ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD in lokale tijd
 const fmtDate = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: '2-digit' });
 const unit = (step) => (step.type === 'hold' ? 's' : '');
 const unitLong = (step) => (step.type === 'hold' ? 'seconden' : 'herhalingen');
@@ -35,12 +35,12 @@ function youtubeId(url) {
 function mediaHtml(m) {
   const id = youtubeId(m.url);
   const cap = m.title ? `<div class="small muted">${esc(m.title)}</div>` : '';
-  if (id) return `<div class="media"><div class="embed"><iframe src="https://www.youtube-nocookie.com/embed/${id}" title="${esc(m.title || 'Video')}" loading="lazy" allowfullscreen allow="encrypted-media; picture-in-picture"></iframe></div>${cap}<a class="small" href="${esc(m.url)}" target="_blank" rel="noopener">Open op YouTube ↗</a></div>`;
+  if (id) return `<div class="media"><div class="embed"><iframe src="https://www.youtube-nocookie.com/embed/${id}" title="${esc(m.title || 'Video')}" loading="lazy" allowfullscreen allow="encrypted-media; picture-in-picture"></iframe></div>${cap}<a class="small" href="${esc(m.url)}" target="_blank" rel="noopener">Open op YouTube</a></div>`;
   if (/\.(png|jpe?g|gif|webp|avif)(\?|$)/i.test(m.url)) return `<div class="media"><img src="${esc(m.url)}" alt="${esc(m.title || '')}" loading="lazy">${cap}</div>`;
   if (/\.(mp4|webm|mov)(\?|$)/i.test(m.url)) return `<div class="media"><video src="${esc(m.url)}" controls playsinline preload="metadata"></video>${cap}</div>`;
-  return `<div class="media"><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title || m.url)} ↗</a></div>`;
+  return `<div class="media"><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title || m.url)}</a></div>`;
 }
-const BASIS_LABEL = { bron: 'Uit de bron', principe: 'Algemeen principe toegepast' };
+const BASIS_LABEL = { bron: 'Uit de bron', principe: 'Algemeen principe toegepast', schema: 'Uit je eigen schema' };
 
 const S = () => store.state;
 const findSkill = (id) => S().skills.find((s) => s.id === id);
@@ -127,6 +127,7 @@ function render() {
       case 'step': return viewStep(a);
       case 'log': return viewLog(a);
       case 'progress': return viewProgress();
+      case 'schema': return a === 'dag' ? viewEditDay(b) : viewSchedule();
       case 'settings': return viewSettings();
       case 'edit': return b ? viewEditStep(a, b) : viewEditSkill(a);
       default: return viewHome();
@@ -144,7 +145,7 @@ function viewHome() {
     const open = sk.steps.filter((s) => status(sk, s) === 'open');
     return `
       <a class="card skill-card" href="#/skill/${esc(sk.id)}">
-        <div class="skill-head"><span class="emoji">${esc(sk.emoji || '⭐')}</span>
+        <div class="skill-head">
           <div><h2>${esc(sk.name)}</h2><div class="muted">${p.done} van ${p.total} stappen gehaald</div></div>
           <div class="pct">${p.pct}%</div></div>
         <div class="bar"><span style="width:${p.pct}%"></span></div>
@@ -152,7 +153,8 @@ function viewHome() {
       </a>`;
   }).join('');
   main.innerHTML = `
-    <p class="intro">Elke hoofdoefening is opgeknipt in kleinere stappen. Werk aan de <span class="chip">open</span> stappen en markeer ze als gehaald wanneer jij vindt dat je klaar bent.</p>
+    <div class="hero"><h1 class="display">Jouw doelen</h1>
+      <p class="muted">Elke hoofdoefening is opgeknipt in kleinere stappen. Werk aan de open stappen en markeer ze als gehaald wanneer jij vindt dat je klaar bent.</p></div>
     ${cards || '<p class="muted">Nog geen doelen. Voeg ze toe via Instellingen.</p>'}
     ${syncNote()}`;
 }
@@ -211,12 +213,12 @@ function viewSkill(id) {
     const w = p.n >= 3 ? 31 : 44;
     return `<a class="node ${st} ${s.goal ? 'goal' : ''}" href="#/step/${esc(s.id)}"
       style="left:${p.x}%;top:${p.y}px;width:${w}%;height:${NODE_H}px">
-      <span class="node-name">${s.goal ? '🏁 ' : ''}${esc(s.name)}</span>
-      <span class="node-meta">${st === 'done' ? '✓ gehaald' : esc(phaseShort(s))}${n ? ` · ${n}×` : ''}</span></a>`;
+      <span class="node-name">${esc(s.name)}</span>
+      <span class="node-meta">${s.goal ? '<span class="node-tag">Einddoel</span> · ' : ''}${st === 'done' ? 'Gehaald' : esc(phaseShort(s))}${n ? ` · ${n}×` : ''}</span></a>`;
   }).join('');
   const p = skillProgress(sk);
   main.innerHTML = `
-    <div class="card"><div class="skill-head"><span class="emoji">${esc(sk.emoji || '⭐')}</span>
+    <div class="card"><div class="skill-head">
       <div><h2>${esc(sk.name)}</h2><div class="muted">${p.done} van ${p.total} stappen gehaald</div></div><div class="pct">${p.pct}%</div></div>
       <div class="bar"><span style="width:${p.pct}%"></span></div>
       <div class="legend"><span class="lg done"></span>gehaald <span class="lg open"></span>open <span class="lg locked"></span>nog niet open</div>
@@ -249,10 +251,10 @@ function viewStep(stepId) {
 
   let suggestion = '';
   if (lastHit && pi < phases.length - 1) {
-    suggestion = `<div class="suggest">🎯 Je haalde ${esc(phaseText(step, cur))} op ${fmtDate(last.date)}. Klaar voor fase ${pi + 2} (${esc(phaseText(step, phases[pi + 1]))})?
+    suggestion = `<div class="suggest">Je haalde ${esc(phaseText(step, cur))} op ${fmtDate(last.date)}. Klaar voor fase ${pi + 2} (${esc(phaseText(step, phases[pi + 1]))})?
       <button class="btn primary small-btn" data-action="phase" data-id="${esc(step.id)}" data-to="${pi + 1}">Naar fase ${pi + 2}</button></div>`;
   } else if (lastHit && st !== 'done') {
-    suggestion = `<div class="suggest">🎯 Laatste fase gehaald. Klaar om deze stap als gehaald te markeren?</div>`;
+    suggestion = `<div class="suggest">Laatste fase gehaald. Klaar om deze stap als gehaald te markeren?</div>`;
   }
 
   const phaseList = phases.length ? `<ol class="phases">${phases.map((p, i) => `
@@ -264,7 +266,7 @@ function viewStep(stepId) {
 
   main.innerHTML = `
     <div class="card">
-      <div class="row between"><span class="badge ${st}">${{ done: '✓ Gehaald', open: 'Open', locked: 'Nog niet open' }[st]}</span>
+      <div class="row between"><span class="badge ${st}">${{ done: 'Gehaald', open: 'Open', locked: 'Nog niet open' }[st]}</span>
         <span class="muted">${esc(skill.name)}</span></div>
       <h2 class="mt">${esc(step.name)}</h2>
       <div class="target">Huidig doel: <b>${esc(targetText(step))}</b>${phases.length ? ` <span class="muted">(fase ${pi + 1} van ${phases.length})</span>` : ''}</div>
@@ -303,8 +305,8 @@ function viewStep(stepId) {
     <div class="card"><h3>Geschiedenis</h3>
       ${logs.length ? `<ul class="history">${logs.slice().reverse().map((l) => `
         <li><div class="row between"><b>${fmtDate(l.date)}</b>
-          <span>${hitTarget(step, l) ? '<span class="chip ok">🎯 doel gehaald</span>' : ''}
-          <button class="icon" data-action="del-log" data-id="${esc(l.id)}" aria-label="Verwijder">🗑</button></span></div>
+          <span>${hitTarget(step, l) ? '<span class="chip ok">Doel gehaald</span>' : ''}
+          <button class="icon" data-action="del-log" data-id="${esc(l.id)}" >Verwijder</button></span></div>
           <div>${setSummary(step, l)}</div>
           ${l.phaseGoal ? `<div class="small muted">Doel toen: ${esc(phaseText(step, l.phaseGoal))}</div>` : ''}
           ${l.note ? `<div class="muted small">${esc(l.note)}</div>` : ''}</li>`).join('')}</ul>`
@@ -328,11 +330,11 @@ function viewLog(stepId) {
       const open = sk.steps.filter((s) => status(sk, s) === 'open');
       const rest = sk.steps.filter((s) => status(sk, s) !== 'open');
       const li = (s) => `<a class="pick ${status(sk, s)}" href="#/log/${esc(s.id)}"><span>${esc(s.name)}</span><span class="muted small">${esc(phaseShort(s))}</span></a>`;
-      return `<div class="card"><h3>${esc(sk.emoji || '')} ${esc(sk.name)}</h3>
+      return `<div class="card"><h3>${esc(sk.name)}</h3>
         ${open.map(li).join('')}
         ${rest.length ? `<details><summary class="muted small">Overige stappen (${rest.length})</summary>${rest.map(li).join('')}</details>` : ''}</div>`;
     }).join('');
-    main.innerHTML = `<p class="intro">Kies de oefening die je hebt gedaan.</p>${groups}`;
+    main.innerHTML = `<div class="hero"><h1 class="display">Training loggen</h1><p class="muted">Kies de oefening die je hebt gedaan.</p></div>${groups}`;
     return;
   }
   const { step } = f;
@@ -379,7 +381,7 @@ function viewLog(stepId) {
     const log = { id: uid(), stepId: step.id, date: fd.get('date'), sets, note: fd.get('note') || '', created: Date.now() };
     if (cur) log.phaseGoal = { sets: cur.sets, target: cur.target };
     await store.addLog(log);
-    toast('Opgeslagen 💪');
+    toast('Opgeslagen');
     go(`#/step/${encodeURIComponent(step.id)}`);
   };
 }
@@ -397,12 +399,12 @@ function viewProgress() {
           <span class="small ${diff > 0 ? 'up' : 'muted'}">${lastB}${unit(s)} ${diff ? `(${diff > 0 ? '+' : ''}${diff})` : ''}</span></div>
         <div class="spark" data-spark="${esc(s.id)}"></div></a>`;
     }).join('');
-    return `<div class="card"><div class="skill-head"><span class="emoji">${esc(sk.emoji || '⭐')}</span>
+    return `<div class="card"><div class="skill-head">
       <div><h2>${esc(sk.name)}</h2><div class="muted">${p.done} van ${p.total} stappen</div></div><div class="pct">${p.pct}%</div></div>
       <div class="bar"><span style="width:${p.pct}%"></span></div>
       ${items || '<p class="muted small">Nog geen trainingen gelogd.</p>'}</div>`;
   }).join('');
-  main.innerHTML = `<p class="intro">Beste set per training, per oefening. Tik voor details.</p>${html}`;
+  main.innerHTML = `<div class="hero"><h1 class="display">Voortgang</h1><p class="muted">Beste set per training, per oefening. Tik voor details.</p></div>${html}`;
   main.querySelectorAll('[data-spark]').forEach((el) => {
     const s = findStep(el.dataset.spark).step;
     const data = logsFor(s.id).map((l) => ({ date: l.date, best: best(l) }));
@@ -420,12 +422,12 @@ function viewSettings() {
   main.innerHTML = `
     <div class="card"><h3>Account</h3>${acct}</div>
     <div class="card"><h3>Doelen en ladders</h3>
-      ${S().skills.map((sk) => `<a class="pick" href="#/edit/${esc(sk.id)}"><span>${esc(sk.emoji || '')} ${esc(sk.name)}</span><span class="muted small">${sk.steps.length} stappen ›</span></a>`).join('')}
+      ${S().skills.map((sk) => `<a class="pick" href="#/edit/${esc(sk.id)}"><span>${esc(sk.name)}</span><span class="muted small">${sk.steps.length} stappen</span></a>`).join('')}
       ${(() => {
         const have = new Set(S().skills.map((x) => x.id));
         const missing = DEFAULT_SKILLS.filter((d) => !have.has(d.id));
         return missing.length ? `<div class="small muted mt">Standaarddoelen die je nog niet hebt:</div>${missing.map((d) => `
-          <div class="pick"><span>${esc(d.emoji || '')} ${esc(d.name)}</span>
+          <div class="pick"><span>${esc(d.name)}</span>
             <button class="btn ghost small-btn" data-action="add-default" data-id="${esc(d.id)}">+ Toevoegen</button></div>`).join('')}` : '';
       })()}
       <button class="btn ghost block mt" data-action="add-skill">+ Nieuw doel</button>
@@ -458,17 +460,16 @@ function viewEditSkill(skillId) {
   const lv = levels(sk);
   main.innerHTML = `
     <form class="card" id="skillform">
-      <div class="row gap"><label class="field emoji-field"><span>Icoon</span><input name="emoji" value="${esc(sk.emoji || '')}" maxlength="4"></label>
-      <label class="field grow"><span>Naam doel</span><input name="name" value="${esc(sk.name)}" required></label></div>
+      <label class="field"><span>Naam doel</span><input name="name" value="${esc(sk.name)}" required></label>
       <button class="btn block" type="submit">Naam opslaan</button>
     </form>
     <div class="card"><h3>Stappen</h3>
       ${sk.steps.map((s, i) => `
         <div class="edit-step">
-          <a href="#/edit/${esc(sk.id)}/${esc(s.id)}"><b>${s.goal ? '🏁 ' : ''}${esc(s.name)}</b>
+          <a href="#/edit/${esc(sk.id)}/${esc(s.id)}"><b>${esc(s.name)}</b>${s.goal ? ' <span class="chip">Einddoel</span>' : ''}
             <div class="small muted">Niveau ${lv[s.id] + 1} · ${esc(phaseShort(s))}</div></a>
-          <div class="row"><button class="icon" data-action="move" data-dir="-1" data-i="${i}" aria-label="Omhoog">↑</button>
-            <button class="icon" data-action="move" data-dir="1" data-i="${i}" aria-label="Omlaag">↓</button></div>
+          <div class="row"><button class="icon" data-action="move" data-dir="-1" data-i="${i}" >Omhoog</button>
+            <button class="icon" data-action="move" data-dir="1" data-i="${i}" >Omlaag</button></div>
         </div>`).join('')}
       <a class="btn ghost block mt" href="#/edit/${esc(sk.id)}/new">+ Stap toevoegen</a>
       <p class="small muted">De volgorde bepaalt de positie binnen een niveau in de skill tree. Het niveau volgt uit de voorwaarden.</p>
@@ -477,7 +478,7 @@ function viewEditSkill(skillId) {
   main.querySelector('#skillform').onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    sk.name = fd.get('name'); sk.emoji = fd.get('emoji');
+    sk.name = fd.get('name');
     await store.setSkills(S().skills);
     toast('Opgeslagen');
   };
@@ -514,15 +515,15 @@ function viewEditStep(skillId, stepId) {
       <label><span>Sets</span><input type="number" min="1" inputmode="numeric" name="p-sets" value="${esc(p.sets ?? '')}"></label>
       <label><span class="unit-label">${step.type === 'hold' ? 'Sec' : 'Reps'}</span><input type="number" min="1" inputmode="numeric" name="p-target" value="${esc(p.target ?? '')}"></label>
       <label class="grow"><span>Label (optioneel)</span><input name="p-label" value="${esc(p.label || '')}" placeholder="bijv. lagere box"></label>
-      <button type="button" class="icon" data-rm aria-label="Verwijder fase">✕</button></div>`;
+      <button type="button" class="icon" data-rm >Verwijder</button></div>`;
   const mediaRow = (m = {}) => `<div class="link-row" data-media>
       <input name="m-url" type="url" value="${esc(m.url || '')}" placeholder="https://… (YouTube, foto of video)">
       <input name="m-title" value="${esc(m.title || '')}" placeholder="Titel (optioneel)">
-      <button type="button" class="icon" data-rm aria-label="Verwijder link">✕</button></div>`;
+      <button type="button" class="icon" data-rm >Verwijder</button></div>`;
   const sourceRow = (x = {}) => `<div class="link-row" data-source>
       <input name="s-url" type="url" value="${esc(x.url || '')}" placeholder="https://…">
       <input name="s-title" value="${esc(x.title || '')}" placeholder="Wat zegt de bron?">
-      <button type="button" class="icon" data-rm aria-label="Verwijder bron">✕</button></div>`;
+      <button type="button" class="icon" data-rm >Verwijder</button></div>`;
 
   main.innerHTML = `
     <form id="stepform">
@@ -532,7 +533,7 @@ function viewEditStep(skillId, stepId) {
           <option value="reps" ${step.type === 'reps' ? 'selected' : ''}>Herhalingen</option>
           <option value="hold" ${step.type === 'hold' ? 'selected' : ''}>Houdtijd (sec)</option></select></label>
         <label class="check"><input type="checkbox" name="perSide" ${step.perSide ? 'checked' : ''}> Per kant (links/rechts)</label>
-        <label class="check"><input type="checkbox" name="goal" ${step.goal ? 'checked' : ''}> Dit is het einddoel 🏁</label>
+        <label class="check"><input type="checkbox" name="goal" ${step.goal ? 'checked' : ''}> Dit is het einddoel</label>
         <label class="check"><input type="checkbox" name="assisted" ${step.assisted ? 'checked' : ''}> Hulp (band/steun) hoort bij deze oefening en telt mee voor het doel</label>
       </div>
 
@@ -557,7 +558,8 @@ function viewEditStep(skillId, stepId) {
         <label class="field"><span>Basis</span><select name="basis">
           <option value="" ${!step.basis ? 'selected' : ''}>Eigen keuze / onbekend</option>
           <option value="bron" ${step.basis === 'bron' ? 'selected' : ''}>Uit de bron</option>
-          <option value="principe" ${step.basis === 'principe' ? 'selected' : ''}>Algemeen principe toegepast</option></select></label>
+          <option value="principe" ${step.basis === 'principe' ? 'selected' : ''}>Algemeen principe toegepast</option>
+          <option value="schema" ${step.basis === 'schema' ? 'selected' : ''}>Uit je eigen schema</option></select></label>
         <label class="field"><span>Toelichting</span><textarea name="rationale" rows="3">${esc(step.rationale || '')}</textarea></label>
         <div class="small muted">Bronnen</div>
         <div id="source-rows">${(step.sources || []).map(sourceRow).join('')}</div>
@@ -624,12 +626,323 @@ function viewEditStep(skillId, stepId) {
   };
 }
 
+
+// ---------- trainingsschema ----------
+const nf = (n) => (Math.round(n * 10) / 10).toLocaleString('nl-NL', { maximumFractionDigits: 1 });
+const ACTUAL_WEEKS = 4;
+
+// ---- tijdsinschatting ----
+// Schatting per oefening: sets × (werktijd + rust). Werktijd: ±3 s per herhaling, of de houdtijd;
+// "falen" telt als ±10 herhalingen; "per been/kant/enkel" telt dubbel. Zelf in te stellen per oefening.
+const SEC_PER_REP = 3;
+const nums = (txt) => (String(txt).replace(/,/g, '.').match(/\d+(\.\d+)?/g) || []).map(Number);
+const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+function restSeconds(txt) {
+  const t = String(txt || '').toLowerCase();
+  const n = mean(nums(t));
+  if (!n) return 0;
+  return /min/.test(t) ? n * 60 : n; // "2–3 min" → 150 s, "90 sec" → 90 s
+}
+function estimateSeconds(item) {
+  const reps = String(item.reps || '').toLowerCase();
+  const both = /per (been|kant|enkel|arm|zijde)/.test(reps) ? 2 : 1;
+  const n = mean(nums(reps));
+  if (/min/.test(reps) && !item.sets) return n * 60; // bijv. vrije handstand 20 min
+  let work;
+  if (/falen/.test(reps)) work = 10 * SEC_PER_REP;
+  else if (/(sec|\bs\b)/.test(reps)) work = n;
+  else if (/min/.test(reps)) work = n * 60;
+  else work = n * SEC_PER_REP;
+  work *= both;
+  const sets = Number(item.sets) || 1;
+  return sets * work + (item.sets ? sets * restSeconds(item.rest) : 0);
+}
+const itemMinutes = (item) => (item.minutes != null && item.minutes !== '' ? Number(item.minutes) : Math.max(1, Math.round(estimateSeconds(item) / 60 * 2) / 2));
+const isEstimate = (item) => item.minutes == null || item.minutes === '';
+const fmtMin = (m) => `${nf(m)} min`;
+const dayMinutes = (d) => d.items.reduce((t, i) => t + itemMinutes(i), 0);
+
+// Welke oefeningen passen binnen een tijdsbudget? Eerst kern (in volgorde), dan extra.
+function fitToBudget(items, budget) {
+  if (!budget) return new Set(items.map((_, i) => i));
+  const keep = new Set();
+  let used = 0;
+  for (const prio of ['kern', 'extra']) {
+    items.forEach((it, i) => {
+      if ((it.priority || 'kern') !== prio) return;
+      const m = itemMinutes(it);
+      if (used + m <= budget) { keep.add(i); used += m; }
+    });
+  }
+  return keep;
+}
+const budgets = {}; // tijdsbudget per dag (alleen deze sessie)
+const BUDGET_OPTIONS = [0, 90, 75, 60, 45, 30, 20];
+
+// Waar hoort een schema-onderdeel bij? -> { goal, key, label }
+function itemTarget(item) {
+  const [kind, id] = String(item.link || '').split(':');
+  if (kind === 'step') {
+    const f = findStep(id);
+    if (f) return { goal: f.skill.id, key: `step:${id}`, label: f.step.name, step: f.step };
+  }
+  if (kind === 'goal' && findSkill(id)) return { goal: id, key: `name:${item.name.trim().toLowerCase()}`, label: item.name };
+  return { goal: 'overig', key: `name:${item.name.trim().toLowerCase()}`, label: item.name };
+}
+const goalName = (id) => (id === 'overig' ? 'Overig (aanvullend)' : (findSkill(id) || {}).name || id);
+
+function linkOptions(selected) {
+  const opt = (v, t) => `<option value="${esc(v)}" ${v === selected ? 'selected' : ''}>${esc(t)}</option>`;
+  return opt('', 'Overig / aanvullend') + S().skills.map((sk) => `<optgroup label="${esc(sk.name)}">
+      ${opt(`goal:${sk.id}`, `${sk.name} (algemeen)`)}
+      ${sk.steps.map((st) => opt(`step:${st.id}`, st.name)).join('')}</optgroup>`).join('');
+}
+
+// Geplande belasting per week uit het schema, en werkelijke uit logs + afgevinkte trainingen.
+function workload() {
+  const sch = S().schedule;
+  const goals = new Map();
+  const g = (id) => {
+    if (!goals.has(id)) goals.set(id, { id, plan: { days: new Set(), sets: 0, min: 0 }, act: { dates: new Set(), sets: 0 }, parts: new Map() });
+    return goals.get(id);
+  };
+  const part = (G, key, label) => {
+    if (!G.parts.has(key)) G.parts.set(key, { key, label, names: new Set(), plan: { days: new Set(), sets: 0, min: 0 }, act: { dates: new Set(), sets: 0 } });
+    return G.parts.get(key);
+  };
+  for (const d of sch?.days || []) {
+    for (const item of d.items) {
+      const t = itemTarget(item);
+      const G = g(t.goal), P = part(G, t.key, t.label);
+      P.names.add(item.name);
+      G.plan.days.add(d.id); P.plan.days.add(d.id);
+      G.plan.sets += Number(item.sets) || 0; P.plan.sets += Number(item.sets) || 0;
+      G.plan.min += itemMinutes(item); P.plan.min += itemMinutes(item);
+    }
+  }
+  const since = new Date(Date.now() - ACTUAL_WEEKS * 7 * 86400000).toISOString().slice(0, 10);
+  const logged = new Set();
+  for (const l of S().logs) {
+    if (l.date < since) continue;
+    const f = findStep(l.stepId);
+    if (!f) continue;
+    const G = g(f.skill.id), P = part(G, `step:${f.step.id}`, f.step.name);
+    G.act.dates.add(l.date); P.act.dates.add(l.date);
+    G.act.sets += l.sets.length; P.act.sets += l.sets.length;
+    logged.add(`${l.date}|step:${f.step.id}`);
+  }
+  for (const se of S().sessions || []) {
+    if (se.date < since) continue;
+    const d = (sch?.days || []).find((x) => x.id === se.day);
+    if (!d) continue;
+    for (const item of d.items) {
+      const t = itemTarget(item);
+      if (logged.has(`${se.date}|${t.key}`)) continue; // gelogde sets gaan voor
+      const G = g(t.goal), P = part(G, t.key, t.label);
+      G.act.dates.add(se.date); P.act.dates.add(se.date);
+      G.act.sets += Number(item.sets) || 0; P.act.sets += Number(item.sets) || 0;
+    }
+  }
+  const order = [...S().skills.map((x) => x.id), 'overig'];
+  return [...goals.values()].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+}
+
+function viewSchedule() {
+  setChrome('Schema', false, 'schema');
+  const sch = S().schedule;
+  if (!sch) {
+    main.innerHTML = `
+      <div class="card">
+        <h2>Nog geen schema</h2>
+        <p class="muted">Leg je weekschema vast om te zien hoe vaak je elk hoofddoel traint.</p>
+        <button class="btn primary block" data-action="load-template">Laad ${esc(SCHEDULE_TEMPLATE.name)}</button>
+        <button class="btn ghost block mt" data-action="empty-schedule">Leeg schema starten</button>
+      </div>`;
+    return;
+  }
+  const t = today();
+  const days = sch.days.map((d) => {
+    const budget = budgets[d.id] || 0;
+    const keep = fitToBudget(d.items, budget);
+    const total = dayMinutes(d);
+    const kept = d.items.reduce((t, it, i) => t + (keep.has(i) ? itemMinutes(it) : 0), 0);
+    const cut = d.items.filter((_, i) => !keep.has(i));
+    const done = (S().sessions || []).filter((x) => x.day === d.id).map((x) => x.date).sort();
+    const doneToday = done.includes(t);
+    const last = done.filter((x) => x !== t).slice(-1)[0];
+    return `
+    <section class="card day">
+      <div class="day-head">
+        <div><div class="eyebrow">${esc(d.day)}</div><h2>${esc(d.title)}</h2>${d.focus ? `<div class="muted">${esc(d.focus)}</div>` : ''}</div>
+        <div class="day-time"><div class="time-big">${fmtMin(budget ? kept : total)}</div><a class="link-btn" href="#/schema/dag/${esc(d.id)}">Bewerk</a></div>
+      </div>
+      <label class="budget"><span>Tijd beschikbaar</span>
+        <select data-budget="${esc(d.id)}">${BUDGET_OPTIONS.map((b) => `<option value="${b}" ${b === budget ? 'selected' : ''}>${b ? `${b} min` : `Volledig (${fmtMin(total)})`}</option>`).join('')}</select></label>
+      ${budget ? `<div class="budget-note">${cut.length ? `Laat vallen: ${cut.map((x) => esc(x.name)).join(', ')}. Dat scheelt ${fmtMin(total - kept)}.` : 'Alles past binnen deze tijd.'}</div>` : ''}
+      <table class="sched">
+        <thead><tr><th>Oefening</th><th>Sets × reps</th><th>Rust</th><th class="num">Min</th></tr></thead>
+        <tbody>${d.items.map((it, idx) => {
+          const tg = itemTarget(it);
+          const name = tg.step ? `<a href="#/step/${esc(tg.step.id)}">${esc(it.name)}</a>` : esc(it.name);
+          const phase = tg.step && (tg.step.phases || []).length ? `<div class="small muted">Fase ${phaseIndex(tg.step) + 1}/${tg.step.phases.length}: ${esc(targetText(tg.step))}</div>` : '';
+          return `<tr class="${keep.has(idx) ? '' : 'cut'}"><td>${name}${phase}<div class="small goal-tag">${esc(goalName(tg.goal))}${(it.priority || 'kern') === 'extra' ? ' · extra' : ''}</div></td>
+            <td>${it.sets ? `${esc(it.sets)}× ` : ''}${esc(it.reps)}</td><td>${esc(it.rest || '')}</td>
+            <td class="num">${isEstimate(it) ? '±' : ''}${nf(itemMinutes(it))}</td></tr>`;
+        }).join('')}</tbody>
+      </table>
+      <div class="day-foot">
+        <button class="btn ${doneToday ? 'ghost' : 'primary'}" data-action="session" data-day="${esc(d.id)}">${doneToday ? 'Afgevinkt vandaag · ongedaan maken' : 'Vandaag gedaan'}</button>
+        ${last ? `<span class="small muted">Vorige keer: ${fmtDate(last)}</span>` : ''}
+      </div>
+    </section>`;
+  }).join('');
+
+  const wl = workload();
+  const goalsHtml = wl.map((G) => `
+    <div class="load-goal">
+      <div class="load-head"><h3>${esc(goalName(G.id))}</h3></div>
+      <div class="load-nums">
+        <div><div class="eyebrow">Gepland</div><b>${G.plan.days.size}×</b> per week<br><b>${G.plan.sets}</b> sets · <b>${nf(G.plan.min)}</b> min</div>
+        <div><div class="eyebrow">Werkelijk</div><b>${nf(G.act.dates.size / ACTUAL_WEEKS)}×</b> per week<br><b>${nf(G.act.sets / ACTUAL_WEEKS)}</b> sets</div>
+      </div>
+      <table class="load-table">
+        <thead><tr><th>Onderdeel</th><th>Gepland</th><th>Werkelijk</th></tr></thead>
+        <tbody>${[...G.parts.values()].map((P) => {
+          const variants = [...P.names].filter((n) => n !== P.label);
+          return `<tr><td>${esc(P.label)}${variants.length ? `<div class="small muted">${variants.map(esc).join(', ')}</div>` : ''}</td>
+            <td class="nowrap">${P.plan.days.size ? `<b>${P.plan.days.size}×</b>/wk<div class="small muted">${[P.plan.sets ? `${P.plan.sets} sets` : '', fmtMin(P.plan.min)].filter(Boolean).join(' · ')}</div>` : '<span class="muted">—</span>'}</td>
+            <td class="nowrap">${P.act.dates.size ? `<b>${nf(P.act.dates.size / ACTUAL_WEEKS)}×</b>/wk${P.act.sets ? `<div class="small muted">${nf(P.act.sets / ACTUAL_WEEKS)} sets</div>` : ''}` : '<span class="muted">—</span>'}</td></tr>`;
+        }).join('')}</tbody>
+      </table>
+    </div>`).join('');
+
+  main.innerHTML = `
+    <div class="hero"><div class="eyebrow">${esc(sch.name || 'Weekschema')}</div><h1 class="display">Jouw week</h1></div>
+    ${days}
+    <button class="btn ghost block" data-action="add-day">+ Dag toevoegen</button>
+    <div class="hero mt-lg"><h1 class="display">Tijd per week</h1>
+      <p class="muted">Totaal ${fmtMin(sch.days.reduce((t, d) => t + dayMinutes(d), 0))} per week. De schatting rekent met sets × (werktijd + rust), en ±${SEC_PER_REP} s per herhaling. Pas per oefening de duur aan als die afwijkt.</p></div>
+    <div class="card">${wl.map((G) => {
+      const tot = sch.days.reduce((t, d) => t + dayMinutes(d), 0) || 1;
+      return `<div class="time-row"><span>${esc(goalName(G.id))}</span><span class="time-val">${fmtMin(G.plan.min)}</span>
+        <div class="time-bar"><span style="width:${(G.plan.min / tot) * 100}%"></span></div></div>`;
+    }).join('')}</div>
+    <div class="hero mt-lg"><h1 class="display">Belasting per doel</h1>
+      <p class="muted">Gepland volgens je schema, per week. Werkelijk is het gemiddelde per week over de laatste ${ACTUAL_WEEKS} weken. Daarvoor tellen je gelogde trainingen en de dagen die je hebt afgevinkt; gelogde sets gaan voor de geplande sets van die dag.</p></div>
+    <div class="card">${goalsHtml || '<p class="muted">Nog geen oefeningen in je schema.</p>'}</div>
+    <button class="btn ghost block" data-action="clear-schedule">Schema verwijderen</button>`;
+  main.querySelectorAll('[data-budget]').forEach((sel) => sel.addEventListener('change', () => {
+    budgets[sel.dataset.budget] = Number(sel.value);
+    const y = window.scrollY;
+    viewSchedule();
+    window.scrollTo(0, y);
+  }));
+}
+
+function viewEditDay(dayId) {
+  const sch = S().schedule;
+  const d = sch?.days.find((x) => x.id === dayId);
+  if (!d) return go('#/schema');
+  setChrome('Dag bewerken', true, 'schema');
+  const row = (it = {}) => `<div class="item-row" data-item>
+      <label class="span2"><span>Oefening</span><input name="i-name" value="${esc(it.name || '')}" placeholder="bijv. Tuck front lever hold"></label>
+      <label><span>Sets</span><input name="i-sets" type="number" min="0" inputmode="numeric" value="${esc(it.sets ?? '')}" placeholder="—"></label>
+      <label><span>Reps / tijd</span><input name="i-reps" value="${esc(it.reps || '')}" placeholder="8–12, 30 sec, falen"></label>
+      <label><span>Rust</span><input name="i-rest" value="${esc(it.rest || '')}" placeholder="2 min"></label>
+      <label><span>Min</span><input name="i-min" type="number" min="0" step="0.5" inputmode="decimal" value="${esc(it.minutes ?? '')}" placeholder="±${it.name ? nf(itemMinutes({ ...it, minutes: null })) : ''}"></label>
+      <label class="span-rest"><span>Prioriteit</span><select name="i-prio">
+        <option value="kern" ${(it.priority || 'kern') === 'kern' ? 'selected' : ''}>Kern</option>
+        <option value="extra" ${it.priority === 'extra' ? 'selected' : ''}>Extra (valt eerst af)</option></select></label>
+      <label class="span2"><span>Hoort bij</span><select name="i-link">${linkOptions(it.link || '')}</select></label>
+      <div class="row gap span2"><button type="button" class="link-btn" data-move="-1">Omhoog</button><button type="button" class="link-btn" data-move="1">Omlaag</button><button type="button" class="link-btn danger-text" data-rm>Verwijder</button></div>
+    </div>`;
+  main.innerHTML = `
+    <form id="dayform">
+      <div class="card">
+        <label class="field"><span>Dag</span><input name="day" value="${esc(d.day)}" required></label>
+        <label class="field"><span>Titel</span><input name="title" value="${esc(d.title)}" placeholder="bijv. Push 1"></label>
+        <label class="field"><span>Focus</span><input name="focus" value="${esc(d.focus || '')}" placeholder="bijv. Handstand en verticale push"></label>
+      </div>
+      <div class="card"><h3>Oefeningen</h3>
+        <p class="small muted">Koppel een oefening aan een stap of hoofddoel. Dan telt hij mee in het overzicht en zie je je huidige fase. Laat "Min" leeg voor een schatting. Oefeningen op "Extra" vallen als eerste af als je minder tijd hebt.</p>
+        <div id="items">${d.items.map(row).join('')}</div>
+        <button type="button" class="btn ghost block" data-add-item>+ Oefening toevoegen</button>
+      </div>
+      <button class="btn primary block" type="submit">Opslaan</button>
+      <button class="btn danger block mt" type="button" data-del-day>Dag verwijderen</button>
+    </form>`;
+  const form = main.querySelector('#dayform');
+  const items = form.querySelector('#items');
+  form.addEventListener('click', (e) => {
+    if (e.target.closest('[data-add-item]')) items.insertAdjacentHTML('beforeend', row());
+    const rm = e.target.closest('[data-rm]');
+    if (rm) rm.closest('[data-item]').remove();
+    const mv = e.target.closest('[data-move]');
+    if (mv) {
+      const el = mv.closest('[data-item]');
+      if (mv.dataset.move === '-1' && el.previousElementSibling) el.parentNode.insertBefore(el, el.previousElementSibling);
+      if (mv.dataset.move === '1' && el.nextElementSibling) el.parentNode.insertBefore(el.nextElementSibling, el);
+    }
+  });
+  form.querySelector('[data-del-day]').onclick = async () => {
+    if (!confirm(`"${d.day}" verwijderen uit je schema?`)) return;
+    sch.days = sch.days.filter((x) => x.id !== d.id);
+    await store.setSchedule(sch);
+    go('#/schema');
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const v = (el, n) => el.querySelector(`[name=${n}]`).value.trim();
+    Object.assign(d, {
+      day: fd.get('day'), title: fd.get('title'), focus: fd.get('focus'),
+      items: [...items.querySelectorAll('[data-item]')].map((r) => ({
+        name: v(r, 'i-name'), sets: v(r, 'i-sets') === '' ? null : Number(v(r, 'i-sets')), reps: v(r, 'i-reps'), rest: v(r, 'i-rest'), link: v(r, 'i-link'),
+        minutes: v(r, 'i-min') === '' ? null : Number(v(r, 'i-min')), priority: v(r, 'i-prio'),
+      })).filter((x) => x.name),
+    });
+    await store.setSchedule(sch);
+    toast('Opgeslagen');
+    go('#/schema');
+  };
+}
+
 // ---------- globale acties ----------
 main.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-action]');
   if (!el) return;
   const act = el.dataset.action;
   if (act === 'toggle-done') { await store.toggleDone(el.dataset.id); render(); }
+  else if (act === 'load-template') {
+    const sch = JSON.parse(JSON.stringify(SCHEDULE_TEMPLATE));
+    sch.days.forEach((d) => { d.id = uid(); });
+    // Doelen die het schema gebruikt maar nog ontbreken, toevoegen.
+    const needed = new Set(sch.days.flatMap((d) => d.items.map((i) => i.link.split(':')[0] === 'step'
+      ? (DEFAULT_SKILLS.find((sk) => sk.steps.some((st) => st.id === i.link.slice(5))) || {}).id
+      : i.link.split(':')[0] === 'goal' ? i.link.slice(5) : null)).filter(Boolean));
+    const have = new Set(S().skills.map((x) => x.id));
+    const add = DEFAULT_SKILLS.filter((d) => needed.has(d.id) && !have.has(d.id));
+    if (add.length) await store.setSkills([...S().skills, ...JSON.parse(JSON.stringify(add))]);
+    await store.setSchedule(sch);
+    if (add.length) toast(`Schema geladen, ${add.map((x) => x.name).join(', ')} toegevoegd`);
+    render();
+  } else if (act === 'empty-schedule') {
+    await store.setSchedule({ name: 'Weekschema', days: [] });
+    render();
+  } else if (act === 'add-day') {
+    const sch = S().schedule;
+    const d = { id: uid(), day: 'Nieuwe dag', title: '', focus: '', items: [] };
+    sch.days.push(d);
+    await store.setSchedule(sch);
+    go(`#/schema/dag/${encodeURIComponent(d.id)}`);
+  } else if (act === 'clear-schedule') {
+    if (!confirm('Je hele schema verwijderen? Afgevinkte trainingen blijven bewaard.')) return;
+    await store.setSchedule(null);
+    render();
+  } else if (act === 'session') {
+    await store.toggleSession(today(), el.dataset.day);
+    render();
+  }
   else if (act === 'phase') { await store.setPhase(el.dataset.id, Number(el.dataset.to)); render(); }
   else if (act === 'del-log') { if (confirm('Deze training verwijderen?')) { await store.deleteLog(el.dataset.id); render(); } }
   else if (act === 'signin') store.signIn();
@@ -637,7 +950,7 @@ main.addEventListener('click', async (e) => {
   else if (act === 'add-skill') {
     const name = prompt('Naam van het nieuwe doel (bijv. Front lever)');
     if (!name) return;
-    const sk = { id: uid(), name, emoji: '⭐', steps: [] };
+    const sk = { id: uid(), name, steps: [] };
     await store.setSkills([...S().skills, sk]);
     go(`#/edit/${encodeURIComponent(sk.id)}`);
   } else if (act === 'add-default') {
@@ -671,8 +984,8 @@ function toast(msg) {
 
 // Alleen opnieuw tekenen bij externe wijzigingen (login/sync), niet midden in een formulier.
 store.onChange(() => {
-  const v = route()[0];
-  if (!['log', 'edit'].includes(v)) render();
+  const [v, a] = route();
+  if (!['log', 'edit'].includes(v) && !(v === 'schema' && a === 'dag')) render();
 });
 
 render();
