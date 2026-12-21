@@ -188,7 +188,7 @@ export const DEFAULT_SKILLS = [
         media: [yt('XqBuu8Qp4mA', 'How To Do Parallel Bar Dips (strengthOVERsize)')],
       },
       {
-        id: 'mu-ringladder', name: 'Ring pull-up ladder', type: 'ladder', requires: ['mu-pullup'],
+        id: 'mu-ringladder', name: 'Ring pull-up ladder', type: 'ladder', support: true, requires: [],
         description: 'Pull-ups aan de ringen als ladder: 1 rep, 30 s rust, 2 reps, 30 s rust … tot de top, en dan weer terug naar 1.\n• Altijd 30 s rust tussen de treden\n• Elke rep strikt: vanuit gestrekte armen tot de handen bij de borst\n• Ringen mogen meedraaien; houd de schouders laag',
         phases: [
           { sets: 7, target: 4 },

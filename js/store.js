@@ -54,6 +54,7 @@ export function migrate(state) {
         }
       }
       if (st.assisted === undefined && DEFAULT_STEPS[st.id]?.assisted) st.assisted = true;
+      if (st.support === undefined && DEFAULT_STEPS[st.id]?.support) { st.support = true; st.requires = []; }
       delete st.sets; delete st.target;
       st.media = st.media || [];
       st.sources = st.sources || [];

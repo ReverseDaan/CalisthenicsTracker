@@ -60,8 +60,9 @@ const findStep = (stepId) => {
 };
 const isDone = (id) => Boolean(S().done[id]);
 function status(skill, step) {
+  if (step.support) return 'support';
   if (isDone(step.id)) return 'done';
-  const reqs = (step.requires || []).filter((r) => skill.steps.some((s) => s.id === r));
+  const reqs = (step.requires || []).filter((r) => skill.steps.some((s) => s.id === r && !s.support));
   return reqs.every(isDone) ? 'open' : 'locked';
 }
 const logsFor = (stepId) => S().logs.filter((l) => l.stepId === stepId).sort((a, b) => a.date.localeCompare(b.date) || (a.created || 0) - (b.created || 0));
@@ -107,9 +108,12 @@ function levels(skill) {
   return memo;
 }
 
+const ladderSteps = (skill) => skill.steps.filter((s) => !s.support);
+const supportSteps = (skill) => skill.steps.filter((s) => s.support);
 function skillProgress(skill) {
-  const done = skill.steps.filter((s) => isDone(s.id)).length;
-  return { done, total: skill.steps.length, pct: skill.steps.length ? Math.round((done / skill.steps.length) * 100) : 0 };
+  const steps = ladderSteps(skill);
+  const done = steps.filter((s) => isDone(s.id)).length;
+  return { done, total: steps.length, pct: steps.length ? Math.round((done / steps.length) * 100) : 0 };
 }
 
 // ---------- routing ----------
@@ -150,7 +154,7 @@ function viewHome() {
   setChrome('Doelen', false, 'home');
   const cards = S().skills.map((sk) => {
     const p = skillProgress(sk);
-    const open = sk.steps.filter((s) => status(sk, s) === 'open');
+    const open = ladderSteps(sk).filter((s) => status(sk, s) === 'open');
     return `
       <a class="card skill-card" href="#/skill/${esc(sk.id)}">
         <div class="skill-head">
@@ -174,9 +178,11 @@ function syncNote() {
 }
 
 function viewSkill(id) {
-  const sk = findSkill(id);
+  let sk = findSkill(id);
   if (!sk) return go('#/');
   setChrome(sk.name, true, 'home');
+  const full = sk;
+  sk = { ...full, steps: ladderSteps(full) }; // de boom toont alleen de progressie
   const lv = levels(sk);
   const maxLv = Math.max(0, ...Object.values(lv));
   const rows = [];
@@ -235,7 +241,37 @@ function viewSkill(id) {
       <svg class="edges" viewBox="0 0 100 ${height}" preserveAspectRatio="none">${edges}</svg>
       ${nodes}
     </div>
+    ${supportSection(full)}
     <a class="btn ghost block" href="#/edit/${esc(sk.id)}">Ladder aanpassen</a>`;
+}
+
+// Ondersteunende oefeningen: stappen gemarkeerd als ondersteunend, plus schema-oefeningen
+// die aan dit hoofddoel gekoppeld zijn maar niet aan een stap.
+function supportSection(sk) {
+  const days = S().schedule?.days || [];
+  const inSchedule = (match) => days.filter((d) => d.items.some(match)).map((d) => d.day);
+  const stepRows = supportSteps(sk).map((st) => {
+    const n = logsFor(st.id).length;
+    const when = inSchedule((it) => it.link === `step:${st.id}`);
+    return `<a class="support-row" href="#/step/${esc(st.id)}">
+      <span class="support-name">${esc(st.name)}</span>
+      <span class="small muted">${esc(phaseShort(st))}${n ? ` · ${n}× gelogd` : ''}${when.length ? ` · ${when.map(esc).join(', ')}` : ''}</span></a>`;
+  });
+  const items = new Map();
+  for (const d of days) for (const it of d.items) {
+    if (it.link !== `goal:${sk.id}`) continue;
+    const k = it.name.trim().toLowerCase();
+    if (!items.has(k)) items.set(k, { name: it.name, uses: [] });
+    items.get(k).uses.push(`${d.day}: ${it.sets ? `${it.sets}× ` : ''}${it.reps}`);
+  }
+  const itemRows = [...items.values()].map((x) => `<div class="support-row">
+      <span class="support-name">${esc(x.name)}</span>
+      <span class="small muted">${x.uses.map(esc).join(' · ')}</span></div>`);
+  const rows = [...stepRows, ...itemRows];
+  if (!rows.length) return '';
+  return `<div class="card"><h3>Ondersteunende oefeningen</h3>
+    <p class="small muted">Trainen specifieke spiergroepen voor dit doel, maar horen niet bij de progressie.</p>
+    ${rows.join('')}</div>`;
 }
 
 function viewStep(stepId) {
@@ -261,7 +297,7 @@ function viewStep(stepId) {
   if (lastHit && pi < phases.length - 1) {
     suggestion = `<div class="suggest">Je haalde ${esc(phaseText(step, cur))} op ${fmtDate(last.date)}. Klaar voor fase ${pi + 2} (${esc(phaseText(step, phases[pi + 1]))})?
       <button class="btn primary small-btn" data-action="phase" data-id="${esc(step.id)}" data-to="${pi + 1}">Naar fase ${pi + 2}</button></div>`;
-  } else if (lastHit && st !== 'done') {
+  } else if (lastHit && st !== 'done' && !step.support) {
     suggestion = `<div class="suggest">Laatste fase gehaald. Klaar om deze stap als gehaald te markeren?</div>`;
   }
 
@@ -274,7 +310,7 @@ function viewStep(stepId) {
 
   main.innerHTML = `
     <div class="card">
-      <div class="row between"><span class="badge ${st}">${{ done: 'Gehaald', open: 'Open', locked: 'Nog niet open' }[st]}</span>
+      <div class="row between"><span class="badge ${st}">${{ done: 'Gehaald', open: 'Open', locked: 'Nog niet open', support: 'Ondersteunend' }[st]}</span>
         <span class="muted">${esc(skill.name)}</span></div>
       <h2 class="mt">${esc(step.name)}</h2>
       <div class="target">Huidig doel: <b>${esc(targetText(step))}</b>${phases.length ? ` <span class="muted">(fase ${pi + 1} van ${phases.length})</span>` : ''}</div>
@@ -283,8 +319,8 @@ function viewStep(stepId) {
       ${suggestion}
       <div class="row gap mt">
         <a class="btn primary" href="#/log/${esc(step.id)}">+ Training loggen</a>
-        <button class="btn ${st === 'done' ? 'ghost' : ''}" data-action="toggle-done" data-id="${esc(step.id)}">
-          ${st === 'done' ? 'Markering ongedaan maken' : 'Markeer stap als gehaald'}</button>
+        ${step.support ? '' : `<button class="btn ${st === 'done' ? 'ghost' : ''}" data-action="toggle-done" data-id="${esc(step.id)}">
+          ${st === 'done' ? 'Markering ongedaan maken' : 'Markeer stap als gehaald'}</button>`}
       </div>
       ${st === 'done' ? `<div class="small mt">Gehaald op ${fmtDate(S().done[step.id])}</div>` : ''}
     </div>
@@ -335,8 +371,9 @@ function viewLog(stepId) {
   if (!f) {
     // Kies een oefening: open stappen eerst.
     const groups = S().skills.map((sk) => {
-      const open = sk.steps.filter((s) => status(sk, s) === 'open');
-      const rest = sk.steps.filter((s) => status(sk, s) !== 'open');
+      const isOpen = (s) => ['open', 'support'].includes(status(sk, s));
+      const open = sk.steps.filter(isOpen);
+      const rest = sk.steps.filter((s) => !isOpen(s));
       const li = (s) => `<a class="pick ${status(sk, s)}" href="#/log/${esc(s.id)}"><span>${esc(s.name)}</span><span class="muted small">${esc(phaseShort(s))}</span></a>`;
       return `<div class="card"><h3>${esc(sk.name)}</h3>
         ${open.map(li).join('')}
@@ -449,7 +486,7 @@ function viewEditSkill(skillId) {
     <div class="card"><h3>Stappen</h3>
       ${sk.steps.map((s, i) => `
         <div class="edit-step">
-          <a href="#/edit/${esc(sk.id)}/${esc(s.id)}"><b>${esc(s.name)}</b>${s.goal ? ' <span class="chip">Einddoel</span>' : ''}
+          <a href="#/edit/${esc(sk.id)}/${esc(s.id)}"><b>${esc(s.name)}</b>${s.goal ? ' <span class="chip">Einddoel</span>' : ''}${s.support ? ' <span class="chip">Ondersteunend</span>' : ''}
             <div class="small muted">Niveau ${lv[s.id] + 1} · ${esc(phaseShort(s))}</div></a>
           <div class="row"><button class="icon" data-action="move" data-dir="-1" data-i="${i}" >Omhoog</button>
             <button class="icon" data-action="move" data-dir="1" data-i="${i}" >Omlaag</button></div>
@@ -518,6 +555,7 @@ function viewEditStep(skillId, stepId) {
           <option value="ladder" ${step.type === 'ladder' ? 'selected' : ''}>Ladder (op en neer)</option></select></label>
         <label class="check"><input type="checkbox" name="perSide" ${step.perSide ? 'checked' : ''}> Per kant (links/rechts)</label>
         <label class="check"><input type="checkbox" name="goal" ${step.goal ? 'checked' : ''}> Dit is het einddoel</label>
+        <label class="check"><input type="checkbox" name="support" ${step.support ? 'checked' : ''}> Ondersteunende oefening: traint spiergroepen voor dit doel, maar hoort niet bij de progressie (niet in de boom)</label>
         <label class="check"><input type="checkbox" name="assisted" ${step.assisted ? 'checked' : ''}> Hulp (band/steun) hoort bij deze oefening en telt mee voor het doel</label>
       </div>
 
@@ -590,7 +628,7 @@ function viewEditStep(skillId, stepId) {
     const media = [...form.querySelectorAll('[data-media]')].map((r) => ({ url: val(r, 'm-url'), title: val(r, 'm-title') })).filter((m) => m.url);
     const sources = [...form.querySelectorAll('[data-source]')].map((r) => ({ url: val(r, 's-url'), title: val(r, 's-title') })).filter((x) => x.url);
     Object.assign(step, {
-      name: fd.get('name'), type: fd.get('type'), perSide: fd.get('perSide') === 'on', goal: fd.get('goal') === 'on', assisted: fd.get('assisted') === 'on',
+      name: fd.get('name'), type: fd.get('type'), perSide: fd.get('perSide') === 'on', goal: fd.get('goal') === 'on', assisted: fd.get('assisted') === 'on', support: fd.get('support') === 'on',
       description: fd.get('description'), rationale: fd.get('rationale'), basis: fd.get('basis') || null,
       phases, media, sources, requires: fd.getAll('req'),
     });
