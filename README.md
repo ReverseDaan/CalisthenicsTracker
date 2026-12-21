@@ -23,6 +23,8 @@ het einddoel leiden. Per oefening zie je **grafieken** van je beste set en je to
   zijn, plus schema-oefeningen die aan het hoofddoel (algemeen) gekoppeld zijn.
 - **Ladders.** Een stap kan een ladder zijn (1-2-3-…-top-…-2-1). De fase is de top; het logformulier
   vult de treden vooraf in. Voorbeeld: de Ring pull-up ladder bij het muscle-up-doel.
+- **Grafieken per hoofddoel.** Op de pagina van een hoofddoel staan het aantal gehaalde stappen in de tijd,
+  de sets per week (laatste 12 weken) en per oefening je beste set en je zwaarste gewicht.
 - **Grafieken.** Per oefening zie je je beste set en je totale volume per training, met de
   richtwaarde als stippellijn. Een 🎯-label verschijnt als je de richtwaarde zonder hulp haalt.
 - **Trainingsschema.** Je weekschema per dag (sets × reps, rust), met oefeningen gekoppeld aan een stap

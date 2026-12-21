@@ -38,6 +38,10 @@ export function migrate(state) {
     sk.steps.splice(at < 0 ? sk.steps.length : at, 0, clone(d));
     const before = sk.steps.find((x) => x.id === a.before);
     if (a.require !== false && before && !(before.requires || []).includes(a.step)) before.requires = [...(before.requires || []), a.step];
+    // Schema-oefeningen met dezelfde naam koppelen aan de nieuwe stap (alleen als ze nog nergens of aan het hoofddoel hingen).
+    for (const d of s.schedule?.days || []) for (const it of d.items) {
+      if ((a.names || []).includes(String(it.name).trim().toLowerCase()) && (!it.link || it.link === `goal:${a.skill}`)) it.link = `step:${a.step}`;
+    }
   }
   for (const sk of s.skills) delete sk.emoji;
   for (const sk of s.skills) {
