@@ -2,11 +2,11 @@
 // geconfigureerd en de gebruiker is ingelogd, wordt Firestore de bron.
 //
 // Firestore-structuur:
-//   users/{uid}                 { skills, done, phase, updatedAt }
+//   users/{uid}                 { skills, done, phase, schedule, sessions, seen, updatedAt }
 //   users/{uid}/logs/{logId}    { date, stepId, sets, note }
 
 import { firebaseConfig } from './firebase-config.js';
-import { DEFAULT_SKILLS } from './defaults.js';
+import { DEFAULT_SKILLS, ADDED_STEPS } from './defaults.js';
 
 const LOCAL_KEY = 'calisthenics-tracker-v1';
 const FB_VERSION = '10.12.2';
@@ -17,13 +17,29 @@ export const firebaseEnabled = Boolean(firebaseConfig.apiKey);
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 export function emptyState() {
-  return { skills: clone(DEFAULT_SKILLS), done: {}, phase: {}, logs: [] };
+  return { skills: clone(DEFAULT_SKILLS), done: {}, phase: {}, schedule: null, sessions: [], seen: ADDED_STEPS.map((a) => a.step), logs: [] };
 }
 
 // Brengt oudere data naar het huidige model: fases, media, omschrijving en onderbouwing.
 const DEFAULT_STEPS = Object.fromEntries(DEFAULT_SKILLS.flatMap((sk) => sk.steps.map((st) => [st.id, st])));
 export function migrate(state) {
-  const s = { skills: state.skills || clone(DEFAULT_SKILLS), done: state.done || {}, phase: state.phase || {}, logs: state.logs || [] };
+  const s = {
+    skills: state.skills || clone(DEFAULT_SKILLS), done: state.done || {}, phase: state.phase || {},
+    schedule: state.schedule || null, sessions: state.sessions || [], seen: state.seen || [], logs: state.logs || [],
+  };
+  // Later toegevoegde standaardstappen eenmalig invoegen.
+  for (const a of ADDED_STEPS) {
+    if (s.seen.includes(a.step)) continue;
+    s.seen.push(a.step);
+    const sk = s.skills.find((x) => x.id === a.skill);
+    if (!sk || sk.steps.some((x) => x.id === a.step)) continue;
+    const d = DEFAULT_STEPS[a.step];
+    const at = sk.steps.findIndex((x) => x.id === a.before);
+    sk.steps.splice(at < 0 ? sk.steps.length : at, 0, clone(d));
+    const before = sk.steps.find((x) => x.id === a.before);
+    if (before && !(before.requires || []).includes(a.step)) before.requires = [...(before.requires || []), a.step];
+  }
+  for (const sk of s.skills) delete sk.emoji;
   for (const sk of s.skills) {
     for (const st of sk.steps) {
       if (st.notes && !st.description) st.description = st.notes;
@@ -116,14 +132,14 @@ export class Store {
     if (!snap.exists()) {
       // Eerste login: neem lokale data mee naar de cloud.
       const local = loadLocal();
-      await fs.setDoc(userRef, { skills: local.skills, done: local.done, phase: local.phase, updatedAt: Date.now() });
+      await fs.setDoc(userRef, { ...this.metaOf(local), updatedAt: Date.now() });
       await Promise.all(local.logs.map((l) => fs.setDoc(fs.doc(db, 'users', u.uid, 'logs', l.id), l)));
       this.state = local;
     } else {
       const d = snap.data();
       const logsSnap = await fs.getDocs(fs.collection(db, 'users', u.uid, 'logs'));
       const logs = logsSnap.docs.map((x) => ({ id: x.id, ...x.data() }));
-      this.state = migrate({ skills: d.skills, done: d.done, phase: d.phase, logs });
+      this.state = migrate({ ...d, logs });
     }
     saveLocal(this.state); // offline kopie
     this.emit();
@@ -134,7 +150,7 @@ export class Store {
     if (!this.user || !this.fb) return;
     const { fs, db } = this.fb;
     await fs.setDoc(fs.doc(db, 'users', this.user.uid),
-      { skills: this.state.skills, done: this.state.done, phase: this.state.phase, updatedAt: Date.now() });
+      { ...this.metaOf(this.state), updatedAt: Date.now() });
   }
 
   // ---------- mutaties ----------
@@ -143,6 +159,20 @@ export class Store {
   toggleDone(stepId) {
     if (this.state.done[stepId]) delete this.state.done[stepId];
     else this.state.done[stepId] = new Date().toISOString().slice(0, 10);
+    this.emit();
+    return this.pushMeta();
+  }
+
+  metaOf(st) {
+    return { skills: st.skills, done: st.done, phase: st.phase, schedule: st.schedule, sessions: st.sessions, seen: st.seen };
+  }
+
+  setSchedule(schedule) { this.state.schedule = schedule; this.emit(); return this.pushMeta(); }
+
+  toggleSession(date, dayId) {
+    const i = this.state.sessions.findIndex((x) => x.date === date && x.day === dayId);
+    if (i >= 0) this.state.sessions.splice(i, 1);
+    else this.state.sessions.push({ date, day: dayId });
     this.emit();
     return this.pushMeta();
   }
