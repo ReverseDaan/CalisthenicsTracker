@@ -37,7 +37,7 @@ export function migrate(state) {
     const at = sk.steps.findIndex((x) => x.id === a.before);
     sk.steps.splice(at < 0 ? sk.steps.length : at, 0, clone(d));
     const before = sk.steps.find((x) => x.id === a.before);
-    if (before && !(before.requires || []).includes(a.step)) before.requires = [...(before.requires || []), a.step];
+    if (a.require !== false && before && !(before.requires || []).includes(a.step)) before.requires = [...(before.requires || []), a.step];
   }
   for (const sk of s.skills) delete sk.emoji;
   for (const sk of s.skills) {

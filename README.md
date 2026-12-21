@@ -17,6 +17,8 @@ het einddoel leiden. Per oefening zie je **grafieken** van je beste set en je to
   vinden was, staat de progressie leeg en vul je die zelf in.
 - **Uitvoering.** Per stap een voorbeeldvideo (YouTube wordt in de app afgespeeld, of een eigen foto- of
   videolink) en een omschrijving met cues die je zelf kunt aanpassen.
+- **Ladders.** Een stap kan een ladder zijn (1-2-3-…-top-…-2-1). De fase is de top; het logformulier
+  vult de treden vooraf in. Voorbeeld: de Ring pull-up ladder in het muscle-up-doel.
 - **Grafieken.** Per oefening zie je je beste set en je totale volume per training, met de
   richtwaarde als stippellijn. Een 🎯-label verschijnt als je de richtwaarde zonder hulp haalt.
 - **Trainingsschema.** Je weekschema per dag (sets × reps, rust), met oefeningen gekoppeld aan een stap

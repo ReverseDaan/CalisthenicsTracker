@@ -14,7 +14,13 @@ const today = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD in lok
 const fmtDate = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: '2-digit' });
 const unit = (step) => (step.type === 'hold' ? 's' : '');
 const unitLong = (step) => (step.type === 'hold' ? 'seconden' : 'herhalingen');
-const phaseText = (step, p) => p ? `${p.sets}× ${p.target}${step.type === 'hold' ? ' sec' : ' reps'}${step.perSide ? ' per kant' : ''}` : 'nog geen doel';
+// Ladder: 1, 2, … top … 2, 1 herhalingen met vaste rust ertussen.
+const ladderSeq = (top) => { const n = Math.max(1, Number(top) || 1); return [...Array.from({ length: n }, (_, i) => i + 1), ...Array.from({ length: n - 1 }, (_, i) => n - 1 - i)]; };
+const phaseText = (step, p) => {
+  if (!p) return 'nog geen doel';
+  if (step.type === 'ladder') return `Ladder ${ladderSeq(p.target).join('-')} (${p.target * p.target} reps)`;
+  return `${p.sets}× ${p.target}${step.type === 'hold' ? ' sec' : ' reps'}${step.perSide ? ' per kant' : ''}`;
+};
 const phaseIndex = (step) => {
   const n = (step.phases || []).length;
   return n ? Math.min(Math.max(0, S().phase[step.id] || 0), n - 1) : -1;
@@ -24,7 +30,8 @@ const targetText = (step) => phaseText(step, currentPhase(step));
 const phaseShort = (step) => {
   const n = (step.phases || []).length;
   const p = currentPhase(step);
-  return n ? `fase ${phaseIndex(step) + 1}/${n} · ${p.sets}×${p.target}${step.type === 'hold' ? 's' : ''}` : 'nog geen doel';
+  if (!n) return 'nog geen doel';
+  return `fase ${phaseIndex(step) + 1}/${n} · ${step.type === 'ladder' ? `ladder tot ${p.target}` : `${p.sets}×${p.target}${step.type === 'hold' ? 's' : ''}`}`;
 };
 
 // YouTube-links omzetten naar een embed; andere links als afbeelding/video/link tonen.
@@ -65,6 +72,7 @@ const unassisted = (s) => !s.assist || s.assist === 'Geen';
 const hitTarget = (step, log) => {
   const p = log.phaseGoal || currentPhase(step);
   if (!p) return false;
+  if (step.type === 'ladder') return log.sets.some((x) => (Number(x.value) || 0) >= p.target && (step.assisted || unassisted(x)));
   return log.sets.filter((s) => (Number(s.value) || 0) >= p.target && (step.assisted || unassisted(s))).length >= p.sets;
 };
 function setSummary(step, log) {
@@ -126,7 +134,7 @@ function render() {
       case 'skill': return viewSkill(a);
       case 'step': return viewStep(a);
       case 'log': return viewLog(a);
-      case 'progress': return viewProgress();
+      case 'progress': return go('#/');
       case 'schema': return a === 'dag' ? viewEditDay(b) : viewSchedule();
       case 'settings': return viewSettings();
       case 'edit': return b ? viewEditStep(a, b) : viewEditSkill(a);
@@ -340,7 +348,8 @@ function viewLog(stepId) {
   const { step } = f;
   const last = logsFor(step.id).slice(-1)[0];
   const cur = currentPhase(step);
-  const n = cur ? cur.sets : last ? last.sets.length : 3;
+  const seq = step.type === 'ladder' ? ladderSeq(cur ? cur.target : 3) : null;
+  const n = seq ? seq.length : cur ? cur.sets : last ? last.sets.length : 3;
   const rowHtml = (i, s = {}) => `
     <div class="set-row" data-row>
       <span class="set-n">${i + 1}</span>
@@ -348,7 +357,7 @@ function viewLog(stepId) {
       <label><span>Hulp</span><select name="assist">${ASSIST_OPTIONS.map((o) => `<option ${o === (s.assist || 'Geen') ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>
       <label class="kg"><span>Kg</span><input type="number" inputmode="decimal" step="0.5" name="weight" value="${s.weight ? esc(s.weight) : ''}" placeholder="0"></label>
     </div>`;
-  const prefill = last ? last.sets.map((s) => ({ assist: s.assist, weight: s.weight })) : [];
+  const prefill = seq ? seq.map((v) => ({ value: v })) : last ? last.sets.map((s) => ({ assist: s.assist, weight: s.weight })) : [];
   main.innerHTML = `
     <form class="card" id="logform">
       <h2>${esc(step.name)}</h2>
@@ -384,32 +393,6 @@ function viewLog(stepId) {
     toast('Opgeslagen');
     go(`#/step/${encodeURIComponent(step.id)}`);
   };
-}
-
-function viewProgress() {
-  setChrome('Voortgang', false, 'progress');
-  const html = S().skills.map((sk) => {
-    const p = skillProgress(sk);
-    const items = sk.steps.filter((s) => logsFor(s.id).length).map((s) => {
-      const logs = logsFor(s.id);
-      const first = best(logs[0]), lastB = best(logs[logs.length - 1]);
-      const diff = lastB - first;
-      return `<a class="prog-item" href="#/step/${esc(s.id)}">
-        <div class="row between"><span>${esc(s.name)}</span>
-          <span class="small ${diff > 0 ? 'up' : 'muted'}">${lastB}${unit(s)} ${diff ? `(${diff > 0 ? '+' : ''}${diff})` : ''}</span></div>
-        <div class="spark" data-spark="${esc(s.id)}"></div></a>`;
-    }).join('');
-    return `<div class="card"><div class="skill-head">
-      <div><h2>${esc(sk.name)}</h2><div class="muted">${p.done} van ${p.total} stappen</div></div><div class="pct">${p.pct}%</div></div>
-      <div class="bar"><span style="width:${p.pct}%"></span></div>
-      ${items || '<p class="muted small">Nog geen trainingen gelogd.</p>'}</div>`;
-  }).join('');
-  main.innerHTML = `<div class="hero"><h1 class="display">Voortgang</h1><p class="muted">Beste set per training, per oefening. Tik voor details.</p></div>${html}`;
-  main.querySelectorAll('[data-spark]').forEach((el) => {
-    const s = findStep(el.dataset.spark).step;
-    const data = logsFor(s.id).map((l) => ({ date: l.date, best: best(l) }));
-    el.innerHTML = lineChart(data, 'best', { spark: true, unit: unit(s) });
-  });
 }
 
 function viewSettings() {
@@ -531,7 +514,8 @@ function viewEditStep(skillId, stepId) {
         <label class="field"><span>Naam</span><input name="name" value="${esc(step.name)}" required></label>
         <label class="field"><span>Type</span><select name="type">
           <option value="reps" ${step.type === 'reps' ? 'selected' : ''}>Herhalingen</option>
-          <option value="hold" ${step.type === 'hold' ? 'selected' : ''}>Houdtijd (sec)</option></select></label>
+          <option value="hold" ${step.type === 'hold' ? 'selected' : ''}>Houdtijd (sec)</option>
+          <option value="ladder" ${step.type === 'ladder' ? 'selected' : ''}>Ladder (op en neer)</option></select></label>
         <label class="check"><input type="checkbox" name="perSide" ${step.perSide ? 'checked' : ''}> Per kant (links/rechts)</label>
         <label class="check"><input type="checkbox" name="goal" ${step.goal ? 'checked' : ''}> Dit is het einddoel</label>
         <label class="check"><input type="checkbox" name="assisted" ${step.assisted ? 'checked' : ''}> Hulp (band/steun) hoort bij deze oefening en telt mee voor het doel</label>
@@ -549,7 +533,7 @@ function viewEditStep(skillId, stepId) {
       </div>
 
       <div class="card"><h3>Progressie (fases)</h3>
-        <p class="small muted">Van makkelijk naar moeilijk. Je doel in de app is steeds de fase waarin je zit.</p>
+        <p class="small muted">Van makkelijk naar moeilijk. Je doel in de app is steeds de fase waarin je zit. Bij een ladder vul je bij "Reps" de top in; het aantal sets rekent de app zelf uit.</p>
         <div id="phase-rows">${(step.phases || []).map(phaseRow).join('')}</div>
         <button type="button" class="btn ghost" data-add="phase">+ Fase toevoegen</button>
       </div>
@@ -601,7 +585,8 @@ function viewEditStep(skillId, stepId) {
       const label = val(r, 'p-label');
       if (label) p.label = label;
       return p;
-    }).filter((p) => p.sets > 0 && p.target > 0);
+    }).map((p) => (fd.get('type') === 'ladder' ? { ...p, sets: 2 * p.target - 1 } : p))
+      .filter((p) => p.sets > 0 && p.target > 0);
     const media = [...form.querySelectorAll('[data-media]')].map((r) => ({ url: val(r, 'm-url'), title: val(r, 'm-title') })).filter((m) => m.url);
     const sources = [...form.querySelectorAll('[data-source]')].map((r) => ({ url: val(r, 's-url'), title: val(r, 's-title') })).filter((x) => x.url);
     Object.assign(step, {
@@ -645,6 +630,10 @@ function restSeconds(txt) {
 }
 function estimateSeconds(item) {
   const reps = String(item.reps || '').toLowerCase();
+  const seqNums = nums(reps);
+  if (/^\s*\d+(\s*[-–]\s*\d+){2,}\s*$/.test(reps)) { // ladder, bijv. 1-2-3-4-3-2-1
+    return seqNums.reduce((a, b) => a + b, 0) * SEC_PER_REP + seqNums.length * restSeconds(item.rest);
+  }
   const both = /per (been|kant|enkel|arm|zijde)/.test(reps) ? 2 : 1;
   const n = mean(nums(reps));
   if (/min/.test(reps) && !item.sets) return n * 60; // bijv. vrije handstand 20 min

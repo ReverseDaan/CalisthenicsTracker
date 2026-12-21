@@ -42,6 +42,7 @@ const S = {
   EXPLIFE_NEG: { title: 'Experience Life – Negatives: 2–3 × 3–5, 3–4 tellen zakken', url: 'https://experiencelife.lifetime.life/?p=108523' },
   BULLSTRONG: { title: 'CrossFit Bullstrong – Band pull-ups 3 × 8–12; 12 makkelijk → lichtere band', url: 'https://issuu.com/bullstrongcrossfit/docs/pull_up_progression_program' },
   STACK_NEG: { title: 'STACK – Excentrische pull-ups 4 × 4–6 à 3–5 s; eerst tijd, dan reps', url: 'https://www.stack.com/?p=176698' },
+  MARINES_LADDER: { title: 'US Marine Corps – Pull-up Training Guide (ladders: 1, 2, 3 … reps met korte rust)', url: 'https://www.marines.mil/Portals/1/Docs/PullupTrainingGuide.pdf' },
   GMB_PULL: { title: 'GMB – Eerste pull-up: 1× per week max 3 pogingen; daarna 3–5 × 1–3', url: 'https://gmb.io/pull-up/' },
 };
 
@@ -185,6 +186,19 @@ export const DEFAULT_SKILLS = [
         rationale: `${RR_REPS} Daarna 10–15 dips in één set als benchmark voor de muscle-up (BarBend; Glassman via CrossFit).`,
         sources: [S.RR, S.BARBEND_MU, S.CF_MU],
         media: [yt('XqBuu8Qp4mA', 'How To Do Parallel Bar Dips (strengthOVERsize)')],
+      },
+      {
+        id: 'mu-ringladder', name: 'Ring pull-up ladder', type: 'ladder', requires: ['mu-pullup'],
+        description: 'Pull-ups aan de ringen als ladder: 1 rep, 30 s rust, 2 reps, 30 s rust … tot de top, en dan weer terug naar 1.\n• Altijd 30 s rust tussen de treden\n• Elke rep strikt: vanuit gestrekte armen tot de handen bij de borst\n• Ringen mogen meedraaien; houd de schouders laag',
+        phases: [
+          { sets: 7, target: 4 },
+          { sets: 9, target: 5 },
+          { sets: 11, target: 6 },
+        ],
+        basis: 'schema',
+        rationale: 'Uit je eigen schema: een ladder op en neer met steeds 30 s rust. Nu ga je tot 4 reps (1-2-3-4-3-2-1 = 16 reps), het doel is 6 (36 reps). Het pull-up-programma van de US Marine Corps gebruikt hetzelfde ladderprincipe.',
+        sources: [S.MARINES_LADDER],
+        media: [yt('dhalIpVGju0', 'Ring Pull-Up Technique')],
       },
       {
         id: 'mu-c2b', name: 'Chest-to-bar pull-up', type: 'reps', requires: ['mu-pullup'],
@@ -521,7 +535,10 @@ export const GENERAL_SOURCES = [S.RR, S.ACSM];
 
 // Stappen die later aan bestaande standaarddoelen zijn toegevoegd. Bestaande gebruikers krijgen ze
 // eenmalig, zolang ze het doel hebben en de stap nog niet eerder hebben gezien.
-export const ADDED_STEPS = [{ skill: 'hspu', step: 'hspu-bandpike', before: 'hspu-pike' }];
+export const ADDED_STEPS = [
+  { skill: 'hspu', step: 'hspu-bandpike', before: 'hspu-pike' },
+  { skill: 'mu', step: 'mu-ringladder', before: 'mu-c2b', require: false },
+];
 
 // Sjabloon: Push/Pull/Legs-schema (5 dagen). link = 'step:<id>' | 'goal:<id>' | '' (overig)
 const it = (name, sets, reps, rest, link = '', priority = 'kern') => ({ name, sets, reps, rest, link, priority });
