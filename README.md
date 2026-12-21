@@ -41,6 +41,17 @@ het einddoel leiden. Per oefening zie je **grafieken** van je beste set en je to
   volgorde veranderen, en de voorwaarden zelf instellen.
 - **Data.** Je kunt je data exporteren en importeren als JSON. De app werkt offline.
 
+## Drie versies
+
+Rechtsonder zit de knop **Versie**. Daarmee wissel je tussen drie looks met dezelfde functies.
+De keuze wordt per apparaat onthouden.
+
+| Versie | Look | Doelen | Ladder | Grafieken | Schema |
+|---|---|---|---|---|---|
+| **Club** | zwart, vette koppen in hoofdletters, roze/lime | kaarten met balk | skill tree | lijn | alle dagen onder elkaar |
+| **Notitieboek** | licht papier, schreefletter, lijnen | inhoudsopgave | genummerde tijdlijn per niveau | staafjes | tabel per dag |
+| **Pulse** | licht lila, rond, kleurrijk | tegels met ring | kolommen per niveau (swipen) | vlak | dagkiezer, kaartjes |
+
 ## Onderbouwing van de standaardprogressies
 
 - **Herhalingen:** dubbele progressie volgens de r/bodyweightfitness Recommended Routine. Begin op 3×5,
@@ -85,7 +96,7 @@ Verhoog na elke release `VERSION` in `sw.js`, zodat telefoons de nieuwe versie o
 ```
 index.html            app-shell
 css/styles.css        styling
-fonts/                Archivo en Barlow Condensed (zelf gehost, SIL OFL)
+fonts/                Archivo, Barlow Condensed, Fraunces, Space Grotesk (zelf gehost, SIL OFL)
 js/app.js             schermen en routing
 js/store.js           opslag (lokaal + Firestore)
 js/chart.js           SVG-grafieken

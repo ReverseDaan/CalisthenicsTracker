@@ -3,6 +3,46 @@ import { ASSIST_OPTIONS, DEFAULT_SKILLS, SCHEDULE_TEMPLATE } from './defaults.js
 import { lineChart, attachChart } from './chart.js';
 
 const store = new Store();
+
+// ---------- versies (look & feel) ----------
+const VARIANTS = [
+  { id: 'club', name: 'Club', desc: 'Zwart, strak, vette koppen, skill tree', theme: '#000000' },
+  { id: 'paper', name: 'Notitieboek', desc: 'Papier, schreefletter, tijdlijnen', theme: '#f3eee4' },
+  { id: 'pulse', name: 'Pulse', desc: 'Licht, rond, ringen en kolommen', theme: '#f2f0ff' },
+];
+const V = () => document.body.dataset.v;
+function applyVariant(id) {
+  const v = VARIANTS.find((x) => x.id === id) || VARIANTS[0];
+  document.body.dataset.v = v.id;
+  try { localStorage.setItem('ct-variant', v.id); } catch (e) { /* geen opslag */ }
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', v.theme);
+  const menu = document.getElementById('sw-menu');
+  if (menu) menu.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.variant === v.id)));
+}
+(() => {
+  let saved = 'club';
+  try { saved = localStorage.getItem('ct-variant') || 'club'; } catch (e) { /* geen opslag */ }
+  const wrap = document.getElementById('switcher');
+  wrap.innerHTML = `<div id="sw-menu" role="menu" hidden>${VARIANTS.map((v) => `<button role="menuitemradio" data-variant="${v.id}" aria-checked="false"><b>${v.name}</b><span>${v.desc}</span></button>`).join('')}</div>
+    <button id="sw-btn" aria-haspopup="menu" aria-expanded="false">Versie</button>`;
+  const btn = wrap.querySelector('#sw-btn'), menu = wrap.querySelector('#sw-menu');
+  btn.addEventListener('click', () => { menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); });
+  menu.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-variant]');
+    if (!b) return;
+    applyVariant(b.dataset.variant);
+    menu.hidden = true; btn.setAttribute('aria-expanded', 'false');
+    const y = window.scrollY; render(); window.scrollTo(0, y);
+  });
+  document.addEventListener('pointerdown', (e) => { if (!wrap.contains(e.target)) { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
+  applyVariant(saved);
+})();
+const ring = (pct, size = 86) => {
+  const r = 38, c = 2 * Math.PI * r;
+  return `<svg class="ring" viewBox="0 0 100 100" style="width:${size}px;height:${size}px" role="img" aria-label="${pct}% gehaald">
+    <circle class="track" cx="50" cy="50" r="${r}"/><circle class="val" cx="50" cy="50" r="${r}" stroke-dasharray="${(c * pct) / 100} ${c}"/>
+    <text x="50" y="57" text-anchor="middle">${pct}%</text></svg>`;
+};
 const main = document.getElementById('main');
 const titleEl = document.getElementById('title');
 const backBtn = document.getElementById('back');
@@ -164,10 +204,35 @@ function viewHome() {
         ${open.length ? `<div class="chips">${open.map((s) => `<span class="chip">${esc(s.name)}</span>`).join('')}</div>` : ''}
       </a>`;
   }).join('');
+  const intro = 'Elke hoofdoefening is opgeknipt in kleinere stappen. Werk aan de open stappen en markeer ze als gehaald wanneer jij vindt dat je klaar bent.';
+  const empty = '<p class="muted">Nog geen doelen. Voeg ze toe via Instellingen.</p>';
+  if (V() === 'paper') {
+    const toc = S().skills.map((sk) => {
+      const p = skillProgress(sk);
+      const open = ladderSteps(sk).filter((s) => status(sk, s) === 'open');
+      return `<li><a href="#/skill/${esc(sk.id)}"><span class="toc-name">${esc(sk.name)}</span><span class="toc-pct">${p.pct}%</span>
+        <span class="toc-sub">${p.done} van ${p.total} stappen${open.length ? ` — nu: ${open.map((x) => esc(x.name)).join(', ')}` : ''}</span></a></li>`;
+    }).join('');
+    main.innerHTML = `<div class="hero"><div class="eyebrow">Inhoud</div><h1 class="display">Jouw doelen</h1><p class="muted">${intro}</p></div>
+      ${toc ? `<ol class="toc">${toc}</ol>` : empty}${syncNote()}`;
+    return;
+  }
+  if (V() === 'pulse') {
+    const tiles = S().skills.map((sk) => {
+      const p = skillProgress(sk);
+      const open = ladderSteps(sk).filter((s) => status(sk, s) === 'open');
+      return `<a class="tile" href="#/skill/${esc(sk.id)}">${ring(p.pct, 76)}
+        <span class="tile-name">${esc(sk.name)}</span>
+        <span class="tile-sub">${open.length ? `Nu: ${esc(open[0].name)}${open.length > 1 ? ` +${open.length - 1}` : ''}` : `${p.done}/${p.total} stappen`}</span></a>`;
+    }).join('');
+    main.innerHTML = `<div class="hero"><h1 class="display">Hoi! Dit zijn je doelen</h1><p class="muted">${intro}</p></div>
+      ${tiles ? `<div class="tiles">${tiles}</div>` : empty}${syncNote()}`;
+    return;
+  }
   main.innerHTML = `
     <div class="hero"><h1 class="display">Jouw doelen</h1>
-      <p class="muted">Elke hoofdoefening is opgeknipt in kleinere stappen. Werk aan de open stappen en markeer ze als gehaald wanneer jij vindt dat je klaar bent.</p></div>
-    ${cards || '<p class="muted">Nog geen doelen. Voeg ze toe via Instellingen.</p>'}
+      <p class="muted">${intro}</p></div>
+    ${cards || empty}
     ${syncNote()}`;
 }
 
@@ -187,6 +252,7 @@ function viewSkill(id) {
   const maxLv = Math.max(0, ...Object.values(lv));
   const rows = [];
   for (let i = 0; i <= maxLv; i++) rows.push(sk.steps.filter((s) => lv[s.id] === i));
+  if (V() !== 'club') return viewSkillAlt(full, sk, rows);
   // Volgorde binnen een rij: gemiddelde positie van ouders (of anders kinderen), zodat lijnen minder kruisen.
   const parents = (s) => s.requires || [];
   const children = (s) => sk.steps.filter((x) => (x.requires || []).includes(s.id)).map((x) => x.id);
@@ -299,6 +365,52 @@ function attachGoalCharts(sk) {
   }
 }
 
+
+// Andere weergaves van een doel: tijdlijn (Notitieboek) en kolommen per niveau (Pulse).
+function viewSkillAlt(full, sk, rows) {
+  const p = skillProgress(full);
+  const statusLabel = { done: 'Gehaald', open: 'Open', locked: 'Nog niet open' };
+  const reqNames = (s) => (s.requires || []).map((r) => sk.steps.find((x) => x.id === r)).filter(Boolean).map((x) => x.name);
+  let body;
+  if (V() === 'paper') {
+    let n = 0;
+    body = `
+      <div class="hero"><div class="eyebrow">Doel</div><h1 class="display">${esc(full.name)}</h1>
+        <p class="muted">${p.done} van ${p.total} stappen gehaald · ${p.pct}%</p><div class="bar"><span style="width:${p.pct}%"></span></div></div>
+      <div class="timeline">${rows.map((row, i) => `<div class="tl-level"><div class="eyebrow">Niveau ${i + 1}</div>
+        ${row.map((s) => {
+          const st = status(sk, s);
+          n += 1;
+          const req = reqNames(s);
+          return `<a class="tl-step ${st}" href="#/step/${esc(s.id)}"><span class="tl-mark">${n}</span>
+            <span><span class="tl-name">${esc(s.name)}</span>${s.goal ? ' <span class="chip">einddoel</span>' : ''}
+            <div class="tl-meta">${statusLabel[st]} · ${st === 'done' ? `op ${fmtDate(S().done[s.id])}` : esc(phaseShort(s))}</div>
+            ${req.length ? `<div class="tl-req">na ${req.map(esc).join(' en ')}</div>` : ''}</span></a>`;
+        }).join('')}</div>`).join('')}</div>`;
+  } else {
+    body = `
+      <div class="card"><div class="ring-wrap">${ring(p.pct, 96)}
+        <div><h2>${esc(full.name)}</h2><div class="muted">${p.done} van ${p.total} stappen gehaald</div></div></div></div>
+      <div class="board">${rows.map((row, i) => {
+        const done = row.filter((s) => isDone(s.id)).length;
+        return `<div class="col"><div class="col-head"><b>Niveau ${i + 1}</b><span>${done}/${row.length} gehaald</span></div>
+          ${row.map((s) => {
+            const st = status(sk, s);
+            const ph = (s.phases || []).length;
+            const pct = ph ? Math.round(((phaseIndex(s) + 1) / ph) * 100) : 0;
+            return `<a class="pill-step ${st}" href="#/step/${esc(s.id)}"><span class="ps-name">${esc(s.name)}</span>
+              <span class="ps-meta">${s.goal ? 'Einddoel · ' : ''}${st === 'done' ? 'Gehaald' : esc(phaseShort(s))}</span>
+              ${ph && st !== 'locked' ? `<div class="ps-bar"><span style="width:${pct}%"></span></div>` : ''}</a>`;
+          }).join('')}</div>`;
+      }).join('')}</div>`;
+  }
+  main.innerHTML = `${body}
+    ${supportSection(full)}
+    ${goalChartsHtml(full)}
+    <a class="btn ghost block" href="#/edit/${esc(full.id)}">Ladder aanpassen</a>`;
+  attachGoalCharts(full);
+}
+
 // Ondersteunende oefeningen: stappen gemarkeerd als ondersteunend, plus schema-oefeningen
 // die aan dit hoofddoel gekoppeld zijn maar niet aan een stap.
 function supportSection(sk) {
@@ -368,6 +480,8 @@ function viewStep(stepId) {
         <span class="muted">${esc(skill.name)}</span></div>
       <h2 class="mt">${esc(step.name)}</h2>
       <div class="target">Huidig doel: <b>${esc(targetText(step))}</b>${phases.length ? ` <span class="muted">(fase ${pi + 1} van ${phases.length})</span>` : ''}</div>
+      ${phases.length ? `<div class="stepper only-pulse">${phases.map((ph, i) => `<span class="${i < pi ? 'past' : i === pi ? 'cur' : ''}">${esc(step.type === 'ladder' ? `tot ${ph.target}` : `${ph.sets}×${ph.target}`)}</span>`).join('')}</div>` : ''}
+      ${phases.length ? `<p class="only-paper fase-note">Fase ${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][pi] || pi + 1} van ${phases.length}${phases[pi + 1] ? `; hierna ${esc(phaseText(step, phases[pi + 1]))}` : '; dit is de laatste fase'}.</p>` : ''}
       ${reqNames.length ? `<div class="small">Bouwt voort op: ${reqNames.map((r) => `<a href="#/step/${esc(r.id)}">${esc(r.name)}</a>`).join(', ')}</div>` : ''}
       ${nextSteps.length ? `<div class="small">Opent: ${nextSteps.map((r) => `<a href="#/step/${esc(r.id)}">${esc(r.name)}</a>`).join(', ')}</div>` : ''}
       ${suggestion}
@@ -767,6 +881,7 @@ function fitToBudget(items, budget) {
   return keep;
 }
 const budgets = {}; // tijdsbudget per dag (alleen deze sessie)
+let pulseDay = null; // gekozen dag in de Pulse-weergave
 const BUDGET_OPTIONS = [0, 90, 75, 60, 45, 30, 20];
 
 // Waar hoort een schema-onderdeel bij? -> { goal, key, label }
@@ -851,7 +966,7 @@ function viewSchedule() {
     return;
   }
   const t = today();
-  const days = sch.days.map((d) => {
+  const dayCards = sch.days.map((d) => {
     const budget = budgets[d.id] || 0;
     const keep = fitToBudget(d.items, budget);
     const total = dayMinutes(d);
@@ -885,7 +1000,15 @@ function viewSchedule() {
         ${last ? `<span class="small muted">Vorige keer: ${fmtDate(last)}</span>` : ''}
       </div>
     </section>`;
-  }).join('');
+  });
+  let days = dayCards.join('');
+  if (V() === 'pulse' && sch.days.length) {
+    // Pulse: één dag tegelijk, met een dagkiezer.
+    const wd = new Date().toLocaleDateString('nl-NL', { weekday: 'long' }).toLowerCase();
+    if (!sch.days.some((d) => d.id === pulseDay)) pulseDay = (sch.days.find((d) => d.day.toLowerCase() === wd) || sch.days[0]).id;
+    const idx = sch.days.findIndex((d) => d.id === pulseDay);
+    days = `<div class="daypick">${sch.days.map((d) => `<button data-pick="${esc(d.id)}" aria-pressed="${d.id === pulseDay}">${esc(d.day.slice(0, 2))} · ${esc(d.title || d.day)}<small>${fmtMin(dayMinutes(d))}</small></button>`).join('')}</div>${dayCards[idx]}`;
+  }
 
   const wl = workload();
   const goalsHtml = wl.map((G) => `
@@ -921,6 +1044,7 @@ function viewSchedule() {
       <p class="muted">Gepland volgens je schema, per week. Werkelijk is het gemiddelde per week over de laatste ${ACTUAL_WEEKS} weken. Daarvoor tellen je gelogde trainingen en de dagen die je hebt afgevinkt; gelogde sets gaan voor de geplande sets van die dag.</p></div>
     <div class="card">${goalsHtml || '<p class="muted">Nog geen oefeningen in je schema.</p>'}</div>
     <button class="btn ghost block" data-action="clear-schedule">Schema verwijderen</button>`;
+  main.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => { pulseDay = b.dataset.pick; const y = window.scrollY; viewSchedule(); window.scrollTo(0, y); }));
   main.querySelectorAll('[data-budget]').forEach((sel) => sel.addEventListener('change', () => {
     budgets[sel.dataset.budget] = Number(sel.value);
     const y = window.scrollY;

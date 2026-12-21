@@ -1,11 +1,12 @@
 // Service worker: app-shell offline beschikbaar. Verhoog VERSION bij elke release.
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CACHE = `ct-${VERSION}`;
 const SHELL = [
   './', './index.html', './css/styles.css', './manifest.webmanifest',
   './js/app.js', './js/store.js', './js/chart.js', './js/defaults.js', './js/firebase-config.js',
   './icons/icon-192.png', './icons/icon-512.png',
   './fonts/archivo-latin-standard-normal.woff2', './fonts/barlow-condensed-latin-700-normal.woff2',
+  './fonts/fraunces-latin-standard-normal.woff2', './fonts/fraunces-latin-standard-italic.woff2', './fonts/space-grotesk-latin-wght-normal.woff2',
 ];
 
 self.addEventListener('install', (e) => {
