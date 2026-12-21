@@ -251,3 +251,9 @@ details summary { padding: 12px 0; cursor: pointer; border-top: 1px solid var(--
 .support-name { font: 700 17px var(--cond); text-transform: uppercase; letter-spacing: .02em; }
 a.support-row .support-name { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
 .badge.support { box-shadow: inset 0 0 0 1px var(--text-2); }
+
+/* Grafieken per hoofddoel */
+.mt-sm { margin-top: 10px; }
+.ex-chart { padding: 14px 0 6px; border-top: 1px solid var(--line); }
+.ex-name { font: 700 17px var(--cond); text-transform: uppercase; letter-spacing: .02em; }
+.card > .eyebrow { margin-bottom: 4px; }

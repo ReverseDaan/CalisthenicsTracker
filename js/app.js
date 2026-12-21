@@ -242,7 +242,61 @@ function viewSkill(id) {
       ${nodes}
     </div>
     ${supportSection(full)}
+    ${goalChartsHtml(full)}
     <a class="btn ghost block" href="#/edit/${esc(sk.id)}">Ladder aanpassen</a>`;
+  attachGoalCharts(full);
+}
+
+// ---------- grafieken per hoofddoel ----------
+const mondayOf = (iso) => { const d = new Date(iso + 'T12:00:00'); const wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); return d.toLocaleDateString('sv-SE'); };
+const maxKg = (l) => Math.max(0, ...l.sets.map((x) => Number(x.weight) || 0));
+function goalSeries(sk) {
+  const ids = new Set(sk.steps.map((x) => x.id));
+  // Gehaalde stappen (cumulatief) op de datum van markeren.
+  const doneDates = ladderSteps(sk).map((x) => S().done[x.id]).filter(Boolean).sort();
+  const doneSeries = doneDates.map((d, i) => ({ date: d, v: i + 1 }));
+  // Sets per week, laatste 12 weken.
+  const weeks = [];
+  const start = new Date(mondayOf(today()) + 'T12:00:00');
+  for (let i = 11; i >= 0; i--) { const d = new Date(start); d.setDate(d.getDate() - i * 7); weeks.push(d.toLocaleDateString('sv-SE')); }
+  const perWeek = Object.fromEntries(weeks.map((w) => [w, 0]));
+  for (const l of S().logs) if (ids.has(l.stepId)) { const w = mondayOf(l.date); if (w in perWeek) perWeek[w] += l.sets.length; }
+  const weekSeries = weeks.map((w) => ({ date: w, v: perWeek[w] }));
+  const exercises = sk.steps.filter((x) => logsFor(x.id).length);
+  return { doneSeries, weekSeries, exercises, anyLogs: exercises.length > 0 };
+}
+function goalChartsHtml(sk) {
+  const g = goalSeries(sk);
+  if (!g.anyLogs && !g.doneSeries.length) return '';
+  const ex = g.exercises.map((st) => {
+    const logs = logsFor(st.id);
+    const last = logs[logs.length - 1];
+    const hasKg = logs.some((l) => maxKg(l) > 0);
+    return `<div class="ex-chart">
+      <div class="row between"><a class="ex-name" href="#/step/${esc(st.id)}">${esc(st.name)}</a>
+        <span class="small muted">laatst: ${best(last)}${unit(st)}${hasKg ? ` · ${maxKg(last)} kg` : ''}</span></div>
+      <div class="eyebrow mt-sm">Beste set (${unitLong(st)})</div><div class="chart" data-gchart="best:${esc(st.id)}"></div>
+      ${hasKg ? `<div class="eyebrow mt-sm">Zwaarste gewicht (kg)</div><div class="chart" data-gchart="kg:${esc(st.id)}"></div>` : ''}
+    </div>`;
+  }).join('');
+  return `<div class="card"><h3>Progressie</h3>
+    ${g.doneSeries.length ? `<div class="eyebrow">Stappen gehaald</div><div class="chart" data-gchart="done"></div>` : ''}
+    ${g.anyLogs ? `<div class="eyebrow mt-sm">Sets per week (laatste 12 weken)</div><div class="chart" data-gchart="weeks"></div>` : ''}
+    ${ex ? `<h3 class="mt">Per oefening</h3>${ex}` : ''}
+  </div>`;
+}
+function attachGoalCharts(sk) {
+  const g = goalSeries(sk);
+  const el = (k) => main.querySelector(`[data-gchart="${k}"]`);
+  if (el('done')) attachChart(el('done'), g.doneSeries, 'v', '', (d) => `<b>${fmtDate(d.date)}</b><br>${d.v} van ${ladderSteps(sk).length} stappen`);
+  if (el('weeks')) attachChart(el('weeks'), g.weekSeries, 'v', '', (d) => `<b>Week van ${fmtDate(d.date)}</b><br>${d.v} sets`);
+  for (const st of g.exercises) {
+    const data = logsFor(st.id).map((l) => ({ date: l.date, best: best(l), kg: maxKg(l), log: l }));
+    const tip = (d) => `<b>${fmtDate(d.date)}</b><br>${setSummary(st, d.log)}`;
+    const cur = currentPhase(st);
+    if (el(`best:${st.id}`)) attachChart(el(`best:${st.id}`), data, 'best', unit(st), tip, cur ? cur.target : null);
+    if (el(`kg:${st.id}`)) attachChart(el(`kg:${st.id}`), data.filter((d) => d.kg > 0), 'kg', ' kg', tip);
+  }
 }
 
 // Ondersteunende oefeningen: stappen gemarkeerd als ondersteunend, plus schema-oefeningen
@@ -549,6 +603,7 @@ function viewEditStep(skillId, stepId) {
     <form id="stepform">
       <div class="card">
         <label class="field"><span>Naam</span><input name="name" value="${esc(step.name)}" required></label>
+        <label class="field"><span>Hoort bij doel</span><select name="skill">${S().skills.map((x) => `<option value="${esc(x.id)}" ${x.id === sk.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
         <label class="field"><span>Type</span><select name="type">
           <option value="reps" ${step.type === 'reps' ? 'selected' : ''}>Herhalingen</option>
           <option value="hold" ${step.type === 'hold' ? 'selected' : ''}>Houdtijd (sec)</option>
@@ -632,7 +687,15 @@ function viewEditStep(skillId, stepId) {
       description: fd.get('description'), rationale: fd.get('rationale'), basis: fd.get('basis') || null,
       phases, media, sources, requires: fd.getAll('req'),
     });
-    if (isNew) sk.steps.push(step);
+    const target = findSkill(fd.get('skill')) || sk;
+    if (isNew) target.steps.push(step);
+    else if (target !== sk) {
+      // Verplaatsen naar een ander doel: voorwaarden over doelen heen kunnen niet.
+      sk.steps = sk.steps.filter((x) => x.id !== step.id);
+      sk.steps.forEach((x) => { x.requires = (x.requires || []).filter((r) => r !== step.id); });
+      step.requires = [];
+      target.steps.push(step);
+    }
     // Houd de huidige fase binnen het bereik.
     if (S().phase[step.id] >= phases.length) S().phase[step.id] = Math.max(0, phases.length - 1);
     await store.setSkills(S().skills);
