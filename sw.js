@@ -1,5 +1,5 @@
 // Service worker: app-shell offline beschikbaar. Verhoog VERSION bij elke release.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = `ct-${VERSION}`;
 const SHELL = [
   './', './index.html', './css/styles.css', './manifest.webmanifest',
