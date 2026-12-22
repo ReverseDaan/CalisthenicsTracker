@@ -1,5 +1,5 @@
 import { Store, firebaseEnabled, emptyState } from './store.js';
-import { ASSIST_OPTIONS, DEFAULT_SKILLS, SCHEDULE_TEMPLATE } from './defaults.js';
+import { DEFAULT_SKILLS, SCHEDULE_TEMPLATE, BOX_HEIGHTS } from './defaults.js';
 import { lineChart, attachChart } from './chart.js';
 
 const store = new Store();
@@ -108,7 +108,78 @@ function status(skill, step) {
 const logsFor = (stepId) => S().logs.filter((l) => l.stepId === stepId).sort((a, b) => a.date.localeCompare(b.date) || (a.created || 0) - (b.created || 0));
 const best = (log) => Math.max(0, ...log.sets.map((s) => Number(s.value) || 0));
 const volume = (log) => log.sets.reduce((t, s) => t + (Number(s.value) || 0), 0);
-const unassisted = (s) => !s.assist || s.assist === 'Geen';
+// ---------- ondersteuning per oefening ----------
+const SUPPORT_TYPES = [
+  { id: 'band', label: 'Band (1–5)' },
+  { id: 'box', label: 'Box (15/30/45 cm + platen)' },
+  { id: 'height', label: 'Verhoging (cm)' },
+  { id: 'weight', label: 'Gewicht (kg)' },
+  { id: 'tempo', label: 'Zaktijd (s)' },
+  { id: 'apparatus', label: 'Apparaat' },
+  { id: 'feet', label: 'Voetsteun' },
+];
+const supportsOf = (step) => step.supports || [];
+const boxTotal = (s) => (Number(s.box) || 0) + (Number(s.extra) || 0);
+// Telt als hulp: een band, voetsteun of (oude logs) een hulpkeuze.
+const unassisted = (s) => !(Number(s.band) > 0) && !s.feet && (!s.assist || s.assist === 'Geen');
+function setDetails(s) {
+  const parts = [];
+  if (Number(s.band) > 0) parts.push(`Band ${s.band}`);
+  if (Number(s.box)) parts.push(`box ${s.box}${Number(s.extra) ? ` + ${s.extra}` : ''} cm`);
+  if (Number(s.height)) parts.push(`verhoging ${s.height} cm`);
+  if (Number(s.weight)) parts.push(`${s.weight} kg`);
+  if (Number(s.tempo)) parts.push(`${s.tempo} s zakken`);
+  if (s.apparatus) parts.push(s.apparatus);
+  if (s.feet) parts.push('voetsteun');
+  if (s.assist && s.assist !== 'Geen') parts.push(s.assist); // oude logs
+  return parts;
+}
+// Velden per set in het logformulier.
+function supportFields(step, s = {}) {
+  return supportsOf(step).map((t) => {
+    if (t === 'band') return `<label class="sf"><span>Band</span><select name="band">
+      ${[0, 1, 2, 3, 4, 5].map((b) => `<option value="${b}" ${Number(s.band || 0) === b ? 'selected' : ''}>${b ? `Band ${b}${b === 1 ? ' (lichtst)' : b === 5 ? ' (zwaarst)' : ''}` : 'Geen'}</option>`).join('')}</select></label>`;
+    if (t === 'box') return `<label class="sf"><span>Box</span><select name="box">
+      ${BOX_HEIGHTS.map((h) => `<option value="${h}" ${Number(s.box || BOX_HEIGHTS[BOX_HEIGHTS.length - 1]) === h ? 'selected' : ''}>${h} cm</option>`).join('')}</select></label>
+      <label class="sf narrow"><span>+ platen</span><input name="extra" type="number" inputmode="decimal" step="0.5" min="0" value="${Number(s.extra) ? esc(s.extra) : ''}" placeholder="cm"></label>`;
+    if (t === 'height') return `<label class="sf narrow"><span>Verhoging</span><input name="height" type="number" inputmode="decimal" min="0" value="${Number(s.height) ? esc(s.height) : ''}" placeholder="cm"></label>`;
+    if (t === 'weight') return `<label class="sf narrow"><span>Kg</span><input name="weight" type="number" inputmode="decimal" step="0.5" value="${Number(s.weight) ? esc(s.weight) : ''}" placeholder="0"></label>`;
+    if (t === 'tempo') return `<label class="sf narrow"><span>Zaktijd</span><input name="tempo" type="number" inputmode="numeric" min="0" value="${Number(s.tempo) ? esc(s.tempo) : ''}" placeholder="s"></label>`;
+    if (t === 'apparatus') return `<label class="sf"><span>Apparaat</span><select name="apparatus">
+      ${(step.apparatus || []).map((o) => `<option ${o === s.apparatus ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+    if (t === 'feet') return `<label class="sf check-inline"><input type="checkbox" name="feet" ${s.feet ? 'checked' : ''}><span>Voetsteun</span></label>`;
+    return '';
+  }).join('');
+}
+function readSupport(step, r) {
+  const o = {};
+  const v = (n) => r.querySelector(`[name=${n}]`);
+  for (const t of supportsOf(step)) {
+    if (t === 'band') o.band = Number(v('band').value) || 0;
+    if (t === 'box') { o.box = Number(v('box').value) || 0; o.extra = Number(v('extra').value) || 0; }
+    if (t === 'height') o.height = Number(v('height').value) || 0;
+    if (t === 'weight') o.weight = Number(v('weight').value) || 0;
+    if (t === 'tempo') o.tempo = Number(v('tempo').value) || 0;
+    if (t === 'apparatus') o.apparatus = v('apparatus').value;
+    if (t === 'feet') o.feet = v('feet').checked;
+  }
+  return o;
+}
+// Grafieken voor de ondersteuning: hoe ontwikkelt de hulp/het gewicht zich?
+const SUPPORT_METRICS = [
+  { t: 'weight', key: 'kg', title: 'Zwaarste gewicht per training', unit: ' kg', fn: (l) => Math.max(0, ...l.sets.map((x) => Number(x.weight) || 0)), keep: (v) => v > 0 },
+  { t: 'band', key: 'band', title: 'Minste bandhulp per training (0 = zonder band)', unit: '', fn: (l) => Math.min(...l.sets.map((x) => Number(x.band) || 0)), keep: () => true, needs: (l) => l.sets.some((x) => x.band !== undefined) },
+  { t: 'box', key: 'boxh', title: 'Laagste box per training (cm)', unit: ' cm', fn: (l) => Math.min(...l.sets.map(boxTotal).filter((x) => x > 0)), keep: (v) => Number.isFinite(v) && v > 0 },
+  { t: 'height', key: 'hgt', title: 'Laagste verhoging per training (cm)', unit: ' cm', fn: (l) => Math.min(...l.sets.map((x) => Number(x.height) || 0).filter((x) => x > 0)), keep: (v) => Number.isFinite(v) && v > 0 },
+  { t: 'tempo', key: 'tmp', title: 'Langste zaktijd per training (s)', unit: ' s', fn: (l) => Math.max(0, ...l.sets.map((x) => Number(x.tempo) || 0)), keep: (v) => v > 0 },
+];
+function supportSeries(step, logs) {
+  const types = new Set(supportsOf(step));
+  if (logs.some((l) => l.sets.some((x) => Number(x.weight)))) types.add('weight'); // oude logs met kg
+  return SUPPORT_METRICS.filter((m) => types.has(m.t)).map((m) => ({
+    ...m, data: logs.filter((l) => !m.needs || m.needs(l)).map((l) => ({ date: l.date, [m.key]: m.fn(l), log: l })).filter((d) => m.keep(d[m.key])),
+  })).filter((m) => m.data.length);
+}
 // Haalde deze training het doel van de fase waarin hij gelogd is?
 const hitTarget = (step, log) => {
   const p = log.phaseGoal || currentPhase(step);
@@ -118,10 +189,8 @@ const hitTarget = (step, log) => {
 };
 function setSummary(step, log) {
   return log.sets.map((s) => {
-    let t = `${s.value}${unit(step)}`;
-    if (!unassisted(s)) t += ` <span class="muted">(${esc(s.assist)})</span>`;
-    if (Number(s.weight)) t += ` <span class="muted">(${s.weight} kg)</span>`;
-    return t;
+    const d = setDetails(s);
+    return `${s.value}${unit(step)}${d.length ? ` <span class="muted">(${d.map(esc).join(', ')})</span>` : ''}`;
   }).join(' · ');
 }
 
@@ -338,11 +407,12 @@ function goalChartsHtml(sk) {
     const logs = logsFor(st.id);
     const last = logs[logs.length - 1];
     const hasKg = logs.some((l) => maxKg(l) > 0);
+    const sup = supportSeries(st, logs);
     return `<div class="ex-chart">
       <div class="row between"><a class="ex-name" href="#/step/${esc(st.id)}">${esc(st.name)}</a>
         <span class="small muted">laatst: ${best(last)}${unit(st)}${hasKg ? ` · ${maxKg(last)} kg` : ''}</span></div>
       <div class="eyebrow mt-sm">Beste set (${unitLong(st)})</div><div class="chart" data-gchart="best:${esc(st.id)}"></div>
-      ${hasKg ? `<div class="eyebrow mt-sm">Zwaarste gewicht (kg)</div><div class="chart" data-gchart="kg:${esc(st.id)}"></div>` : ''}
+      ${sup.map((m) => `<div class="eyebrow mt-sm">${esc(m.title)}</div><div class="chart" data-gchart="${m.key}:${esc(st.id)}"></div>`).join('')}
     </div>`;
   }).join('');
   return `<div class="card"><h3>Progressie</h3>
@@ -361,7 +431,7 @@ function attachGoalCharts(sk) {
     const tip = (d) => `<b>${fmtDate(d.date)}</b><br>${setSummary(st, d.log)}`;
     const cur = currentPhase(st);
     if (el(`best:${st.id}`)) attachChart(el(`best:${st.id}`), data, 'best', unit(st), tip, cur ? cur.target : null);
-    if (el(`kg:${st.id}`)) attachChart(el(`kg:${st.id}`), data.filter((d) => d.kg > 0), 'kg', ' kg', tip);
+    for (const m of supportSeries(st, logsFor(st.id))) if (el(`${m.key}:${st.id}`)) attachChart(el(`${m.key}:${st.id}`), m.data, m.key, m.unit, tip);
   }
 }
 
@@ -512,8 +582,7 @@ function viewStep(stepId) {
         <div class="chart" data-chart="best"></div></div>
       <div class="card"><h3>Totaal volume per training <span class="muted">(${unitLong(step)})</span></h3>
         <div class="chart" data-chart="volume"></div></div>
-      ${hasWeight ? `<div class="card"><h3>Zwaarste gewicht per training <span class="muted">(kg)</span></h3>
-        <div class="chart" data-chart="weight"></div></div>` : ''}` : ''}
+      ${supportSeries(step, logs).map((m) => `<div class="card"><h3>${esc(m.title)}</h3><div class="chart" data-schart="${m.key}"></div></div>`).join('')}` : ''}
     <div class="card"><h3>Geschiedenis</h3>
       ${logs.length ? `<ul class="history">${logs.slice().reverse().map((l) => `
         <li><div class="row between"><b>${fmtDate(l.date)}</b>
@@ -529,7 +598,7 @@ function viewStep(stepId) {
     const tip = (d) => `<b>${fmtDate(d.date)}</b><br>${setSummary(step, d.log)}`;
     attachChart(main.querySelector('[data-chart="best"]'), chartData, 'best', u, tip, cur ? cur.target : null);
     attachChart(main.querySelector('[data-chart="volume"]'), chartData, 'volume', u, tip);
-    if (hasWeight) attachChart(main.querySelector('[data-chart="weight"]'), chartData.filter((d) => d.weight > 0), 'weight', ' kg', tip);
+    for (const m of supportSeries(step, logs)) attachChart(main.querySelector(`[data-schart="${m.key}"]`), m.data, m.key, m.unit, tip);
   }
 }
 
@@ -559,10 +628,10 @@ function viewLog(stepId) {
     <div class="set-row" data-row>
       <span class="set-n">${i + 1}</span>
       <label><span>${step.type === 'hold' ? 'Sec' : 'Reps'}</span><input type="number" inputmode="numeric" min="0" name="value" value="${esc(s.value ?? '')}" placeholder="${cur ? cur.target : ''}"></label>
-      <label><span>Hulp</span><select name="assist">${ASSIST_OPTIONS.map((o) => `<option ${o === (s.assist || 'Geen') ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>
-      <label class="kg"><span>Kg</span><input type="number" inputmode="decimal" step="0.5" name="weight" value="${s.weight ? esc(s.weight) : ''}" placeholder="0"></label>
+      ${supportFields(step, s)}
     </div>`;
-  const prefill = seq ? seq.map((v) => ({ value: v })) : last ? last.sets.map((s) => ({ assist: s.assist, weight: s.weight })) : [];
+  const lastSupport = (i) => { if (!last) return {}; const { value, ...rest } = last.sets[Math.min(i, last.sets.length - 1)]; return rest; };
+  const prefill = Array.from({ length: n }, (_, i) => ({ ...lastSupport(i), ...(seq ? { value: seq[i] } : {}) }));
   main.innerHTML = `
     <form class="card" id="logform">
       <h2>${esc(step.name)}</h2>
@@ -572,14 +641,15 @@ function viewLog(stepId) {
       <div id="rows">${Array.from({ length: n }, (_, i) => rowHtml(i, prefill[i])).join('')}</div>
       <div class="row gap"><button type="button" class="btn ghost" data-action="add-set">+ Set</button>
         <button type="button" class="btn ghost" data-action="rm-set">− Set</button></div>
-      <p class="small muted">Kg: het gewicht dat je gebruikt (bij een machine zoals de lat pulldown) of extra gewicht bij lichaamsgewicht-oefeningen.</p>
+      ${supportsOf(step).includes('weight') ? '<p class="small muted">Kg: het gewicht dat je gebruikt (bij een machine) of extra gewicht bij lichaamsgewicht-oefeningen.</p>' : ''}
+      ${supportsOf(step).includes('band') ? '<p class="small muted">Band 1 is de lichtste ondersteuning, Band 5 de zwaarste.</p>' : ''}
       <label class="field"><span>Notitie (optioneel)</span><input type="text" name="note" placeholder="Bijv. vorm voelde goed"></label>
       <button class="btn primary block" type="submit">Opslaan</button>
     </form>`;
   const rows = main.querySelector('#rows');
   main.querySelector('[data-action="add-set"]').onclick = () => {
     const lastRow = rows.lastElementChild;
-    const prev = lastRow ? { assist: lastRow.querySelector('[name=assist]').value, weight: lastRow.querySelector('[name=weight]').value } : {};
+    const prev = lastRow ? readSupport(step, lastRow) : {};
     rows.insertAdjacentHTML('beforeend', rowHtml(rows.children.length, prev));
   };
   main.querySelector('[data-action="rm-set"]').onclick = () => { if (rows.children.length > 1) rows.lastElementChild.remove(); };
@@ -588,8 +658,7 @@ function viewLog(stepId) {
     const fd = new FormData(e.target);
     const sets = [...rows.querySelectorAll('[data-row]')].map((r) => ({
       value: Number(r.querySelector('[name=value]').value),
-      assist: r.querySelector('[name=assist]').value,
-      weight: Number(r.querySelector('[name=weight]').value) || 0,
+      ...readSupport(step, r),
     })).filter((s) => s.value > 0);
     if (!sets.length) { toast('Vul minstens één set in'); return; }
     const log = { id: uid(), stepId: step.id, date: fd.get('date'), sets, note: fd.get('note') || '', created: Date.now() };
@@ -728,6 +797,12 @@ function viewEditStep(skillId, stepId) {
         <label class="check"><input type="checkbox" name="assisted" ${step.assisted ? 'checked' : ''}> Hulp (band/steun) hoort bij deze oefening en telt mee voor het doel</label>
       </div>
 
+      <div class="card"><h3>Ondersteuning en variabelen</h3>
+        <p class="small muted">Wat wil je per set kunnen kiezen bij het loggen?</p>
+        ${SUPPORT_TYPES.map((t) => `<label class="check"><input type="checkbox" name="sup" value="${t.id}" ${supportsOf(step).includes(t.id) ? 'checked' : ''}> ${esc(t.label)}</label>`).join('')}
+        <label class="field"><span>Keuzes bij "Apparaat" (gescheiden door komma's)</span><input name="apparatus" value="${esc((step.apparatus || []).join(', '))}" placeholder="bijv. Stang, Ringen"></label>
+      </div>
+
       <div class="card"><h3>Omschrijving &amp; cues</h3>
         <label class="field"><span>Hoe voer je de oefening uit? Plak hier gerust cues die je online vindt.</span>
           <textarea name="description" rows="6">${esc(step.description || '')}</textarea></label>
@@ -800,6 +875,7 @@ function viewEditStep(skillId, stepId) {
       name: fd.get('name'), type: fd.get('type'), perSide: fd.get('perSide') === 'on', goal: fd.get('goal') === 'on', assisted: fd.get('assisted') === 'on', support: fd.get('support') === 'on',
       description: fd.get('description'), rationale: fd.get('rationale'), basis: fd.get('basis') || null,
       phases, media, sources, requires: fd.getAll('req'),
+      supports: fd.getAll('sup'), apparatus: String(fd.get('apparatus') || '').split(',').map((x) => x.trim()).filter(Boolean),
     });
     const target = findSkill(fd.get('skill')) || sk;
     if (isNew) target.steps.push(step);

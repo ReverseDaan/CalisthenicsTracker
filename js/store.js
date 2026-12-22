@@ -59,6 +59,11 @@ export function migrate(state) {
       }
       if (st.assisted === undefined && DEFAULT_STEPS[st.id]?.assisted) st.assisted = true;
       if (st.support === undefined && DEFAULT_STEPS[st.id]?.support) { st.support = true; st.requires = []; }
+      if (st.supports === undefined) {
+        const d = DEFAULT_STEPS[st.id];
+        st.supports = d?.supports ? [...d.supports] : [];
+        if (d?.apparatus) st.apparatus = [...d.apparatus];
+      }
       delete st.sets; delete st.target;
       st.media = st.media || [];
       st.sources = st.sources || [];

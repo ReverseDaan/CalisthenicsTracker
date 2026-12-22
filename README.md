@@ -21,6 +21,11 @@ het einddoel leiden. Per oefening zie je **grafieken** van je beste set en je to
   progressie zitten (bijv. ring rows, de ring pull-up ladder). Ze staan onder de boom op de pagina van
   het hoofddoel en tellen niet mee in het percentage. Dit zijn stappen die als *ondersteunend* gemarkeerd
   zijn, plus schema-oefeningen die aan het hoofddoel (algemeen) gekoppeld zijn.
+- **Ondersteuning per oefening.** Elke oefening heeft alleen de keuzes die erbij passen, per set in te
+  vullen: band (Band 1 = lichtst t/m 5 = zwaarst), box (15/30/45 cm + platen), verhoging (cm),
+  gewicht (kg), zaktijd (s), apparaat (bijv. stang/ringen) en voetsteun. Instelbaar via *Stap aanpassen*.
+  Per oefening laat een grafiek zien hoe de hulp afneemt (lichtere band, lagere box) of het gewicht stijgt.
+  Een band of voetsteun telt als hulp voor het fasedoel, behalve bij oefeningen waar hulp bij hoort.
 - **Ladders.** Een stap kan een ladder zijn (1-2-3-…-top-…-2-1). De fase is de top; het logformulier
   vult de treden vooraf in. Voorbeeld: de Ring pull-up ladder bij het muscle-up-doel.
 - **Grafieken per hoofddoel.** Op de pagina van een hoofddoel staan het aantal gehaalde stappen in de tijd,
