@@ -735,6 +735,7 @@ function viewLog(stepId) {
       <div class="target">Doel: <b>${esc(targetText(step))}</b>${cur && step.phases.length > 1 ? ` <span class="muted">(fase ${phaseIndex(step) + 1}/${step.phases.length})</span>` : ''}</div>
       ${last ? `<div class="small muted">Vorige keer (${fmtDate(last.date)}): ${setSummary(step, last)}</div>` : ''}
       <label class="field"><span>Datum</span><input type="date" name="date" value="${today()}" required></label>
+      <div class="warn" id="dup-warn" hidden></div>
       <div id="rows">${Array.from({ length: n }, (_, i) => rowHtml(i, prefill[i])).join('')}</div>
       <div class="row gap"><button type="button" class="btn ghost" data-action="add-set">+ Set</button>
         <button type="button" class="btn ghost" data-action="rm-set">− Set</button></div>
@@ -750,8 +751,21 @@ function viewLog(stepId) {
     rows.insertAdjacentHTML('beforeend', rowHtml(rows.children.length, prev));
   };
   main.querySelector('[data-action="rm-set"]').onclick = () => { if (rows.children.length > 1) rows.lastElementChild.remove(); };
+  // Waarschuwing als deze oefening op de gekozen dag al gelogd is.
+  const dateInput = main.querySelector('[name=date]');
+  const warn = main.querySelector('#dup-warn');
+  const sameDay = () => logsFor(step.id).filter((l) => l.date === dateInput.value);
+  const updateWarn = () => {
+    const dup = sameDay();
+    warn.hidden = !dup.length;
+    if (dup.length) warn.innerHTML = `Let op: je hebt deze oefening al gelogd op ${fmtDate(dateInput.value)}${dup.length > 1 ? ` (${dup.length}×)` : ''}: ${dup.map((l) => setSummary(step, l)).join('; ')}. Opslaan voegt een extra log toe.`;
+  };
+  dateInput.addEventListener('input', updateWarn);
+  dateInput.addEventListener('change', updateWarn);
+  updateWarn();
   main.querySelector('#logform').onsubmit = async (e) => {
     e.preventDefault();
+    if (sameDay().length && !confirm(`Deze oefening is al gelogd op ${fmtDate(dateInput.value)}. Toch een extra log opslaan?`)) return;
     const fd = new FormData(e.target);
     const sets = [...rows.querySelectorAll('[data-row]')].map((r) => ({
       value: Number(r.querySelector('[name=value]').value),
@@ -1161,6 +1175,17 @@ function todayDayId(sch) {
   }
   return best;
 }
+// Datum van een schemadag in de huidige week (ma t/m zo).
+function dateOfDay(d) {
+  const i = WEEKDAYS.indexOf(String(d.day).trim().toLowerCase());
+  if (i < 0) return null;
+  const now = new Date();
+  const monday = new Date(now); monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+  const x = new Date(monday); x.setDate(monday.getDate() + i);
+  return x.toLocaleDateString('sv-SE');
+}
+const loggedOn = (stepId, date) => S().logs.some((l) => l.stepId === stepId && l.date === date);
+
 function scrollToToday() {
   if (V() === 'pulse') return; // Pulse toont al één dag: vandaag
   const id = todayDayId(S().schedule);
@@ -1194,10 +1219,11 @@ function viewSchedule() {
     const done = (S().sessions || []).filter((x) => x.day === d.id).map((x) => x.date).sort();
     const doneToday = done.includes(t);
     const last = done.filter((x) => x !== t).slice(-1)[0];
+    const dDate = dateOfDay(d);
     return `
     <section class="card day${d.id === todayId ? ' today' : ''}" id="day-${esc(d.id)}">
       <div class="day-head">
-        <div><div class="eyebrow">${esc(d.day)}${d.id === todayId ? ' · vandaag' : ''}</div><h2>${esc(d.title)}</h2>${d.focus ? `<div class="muted">${esc(d.focus)}</div>` : ''}</div>
+        <div><div class="eyebrow">${esc(d.day)}${dDate ? ` ${fmtDate(dDate)}` : ''}${d.id === todayId ? ' · vandaag' : ''}</div><h2>${esc(d.title)}</h2>${d.focus ? `<div class="muted">${esc(d.focus)}</div>` : ''}</div>
         <div class="day-time"><div class="time-big">${fmtMin(budget ? kept : total)}</div><a class="link-btn" href="#/schema/dag/${esc(d.id)}">Bewerk</a></div>
       </div>
       <label class="budget"><span>Tijd beschikbaar</span>
@@ -1207,7 +1233,8 @@ function viewSchedule() {
         <thead><tr><th>Oefening</th><th>Sets × reps</th><th>Rust</th><th class="num">Min</th></tr></thead>
         <tbody>${d.items.map((it, idx) => {
           const tg = itemTarget(it);
-          const name = tg.step ? `<a href="#/step/${esc(tg.step.id)}">${esc(it.name)}</a>` : esc(it.name);
+          const logged = tg.step && dDate && loggedOn(tg.step.id, dDate);
+          const name = (tg.step ? `<a href="#/step/${esc(tg.step.id)}">${esc(it.name)}</a>` : esc(it.name)) + (logged ? ' <span class="chip ok logged">Gelogd</span>' : '');
           const phase = tg.step && (tg.step.phases || []).length ? `<div class="small muted">Fase ${phaseIndex(tg.step) + 1}/${tg.step.phases.length}: ${esc(targetText(tg.step))}</div>` : '';
           return `<tr class="${keep.has(idx) ? '' : 'cut'}"><td>${name}${phase}<div class="small goal-tag">${esc(goalName(tg.goal))}${(it.priority || 'kern') === 'extra' ? ' · extra' : ''}</div></td>
             <td>${it.sets ? `${esc(it.sets)}× ` : ''}${esc(it.reps)}</td><td>${esc(it.rest || '')}</td>

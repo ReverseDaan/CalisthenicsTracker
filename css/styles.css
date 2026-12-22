@@ -553,3 +553,10 @@ body[data-v="pulse"] .lg { border-radius: 4px; }
 .edit-step.dragging { position: relative; z-index: 10; background: var(--surface-2); box-shadow: 0 10px 28px rgba(0,0,0,.35); }
 body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .drag-hint { margin: -6px 2px 14px; }
+
+/* Waarschuwing en label 'Gelogd' */
+.warn { border-radius: var(--radius-sm); background: var(--inset); box-shadow: inset 3px 0 0 var(--accent); padding: 10px 12px; font-size: 14px; margin: -4px 0 12px; }
+body[data-v="paper"] .warn { background: transparent; box-shadow: none; border-left: 3px solid var(--accent); }
+body[data-v="pulse"] .warn { border-radius: 16px; box-shadow: none; background: #fff1f1; }
+.chip.logged { font-size: 11px; padding: 1px 6px; margin-left: 4px; vertical-align: 2px; }
+body[data-v="pulse"] .chip.logged { padding: 2px 8px; }
