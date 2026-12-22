@@ -17,6 +17,8 @@ het einddoel leiden. Per oefening zie je **grafieken** van je beste set en je to
   vinden was, staat de progressie leeg en vul je die zelf in.
 - **Uitvoering.** Per stap een voorbeeldvideo (YouTube wordt in de app afgespeeld, of een eigen foto- of
   videolink) en een omschrijving met cues die je zelf kunt aanpassen.
+- **Verslepen.** Houd een stap in de boom of in de lijst (*Ladder aanpassen*) ingedrukt en sleep hem naar
+  een andere plek. Dat verandert alleen de weergave, niet de voorwaarden. "Standaardindeling" zet de boom terug.
 - **Ondersteunende oefeningen.** Oefeningen die spiergroepen voor een doel trainen, maar niet in de
   progressie zitten (bijv. ring rows, de ring pull-up ladder). Ze staan onder de boom op de pagina van
   het hoofddoel en tellen niet mee in het percentage. Dit zijn stappen die als *ondersteunend* gemarkeerd

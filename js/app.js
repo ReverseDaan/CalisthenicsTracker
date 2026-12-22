@@ -287,6 +287,60 @@ function render() {
 }
 
 // ---------- views ----------
+// ---------- ingedrukt houden en verslepen ----------
+// Houd een element ~0,45 s ingedrukt om het te verslepen. Scrollen blijft werken zolang je niet stilhoudt.
+let suppressClick = false;
+function enableLongPressDrag(container, selector, { onStart, onMove, onEnd }) {
+  let st = null;
+  const cancel = () => {
+    if (!st) return;
+    clearTimeout(st.timer);
+    if (st.active) { st.el.classList.remove('dragging'); st.el.style.transform = ''; document.body.classList.remove('is-dragging'); }
+    st = null;
+  };
+  container.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest(selector);
+    if (!el || !container.contains(el) || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    st = { el, x: e.clientX, y: e.clientY, active: false };
+    st.timer = setTimeout(() => {
+      if (!st) return;
+      st.active = true;
+      el.classList.add('dragging');
+      document.body.classList.add('is-dragging');
+      if (navigator.vibrate) navigator.vibrate(15);
+      onStart && onStart(el);
+    }, 450);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!st) return;
+    const dx = e.clientX - st.x, dy = e.clientY - st.y;
+    if (!st.active) { if (Math.hypot(dx, dy) > 8) cancel(); return; }
+    e.preventDefault();
+    onMove && onMove(st.el, dx, dy, e);
+  }, { passive: false });
+  window.addEventListener('pointerup', (e) => {
+    if (!st) return;
+    clearTimeout(st.timer);
+    if (st.active) {
+      const { el } = st;
+      const dx = e.clientX - st.x, dy = e.clientY - st.y;
+      el.classList.remove('dragging');
+      document.body.classList.remove('is-dragging');
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 60);
+      st = null;
+      onEnd && onEnd(el, dx, dy, e);
+    } else st = null;
+  });
+  window.addEventListener('pointercancel', cancel);
+  // Tijdens slepen niet scrollen (touch).
+  container.addEventListener('touchmove', (e) => { if (st && st.active) e.preventDefault(); }, { passive: false });
+  container.addEventListener('contextmenu', (e) => { if (e.target.closest(selector)) e.preventDefault(); });
+  // Links zijn standaard sleepbaar (HTML5 drag) – dat zou ons slepen afbreken.
+  container.addEventListener('dragstart', (e) => { if (e.target.closest(selector)) e.preventDefault(); });
+}
+document.addEventListener('click', (e) => { if (suppressClick) { e.preventDefault(); e.stopPropagation(); } }, true);
+
 function viewHome() {
   setChrome('Doelen', false, 'home');
   const cards = S().skills.map((sk) => {
@@ -370,6 +424,15 @@ function viewSkill(id) {
     const k = new Map(row.map((s) => [s.id, avg(parents(s)) ?? avg(children(s)) ?? xpos[s.id]]));
     row.sort((a, b) => k.get(a.id) - k.get(b.id)); place(row);
   }
+  // Eigen indeling (alleen weergave): rijen met stap-id's uit het verslepen.
+  if (full.layout?.rows) {
+    const byId = Object.fromEntries(sk.steps.map((x) => [x.id, x]));
+    const used = new Set();
+    const custom = full.layout.rows.map((ids) => ids.filter((id) => byId[id] && !used.has(id) && used.add(id)).map((id) => byId[id]));
+    rows.forEach((row, r) => row.forEach((x) => { if (!used.has(x.id)) { while (custom.length <= r) custom.push([]); custom[r].push(x); } }));
+    rows.length = 0;
+    custom.filter((r) => r.length).forEach((r) => rows.push(r));
+  }
   const ROW_H = 104, NODE_H = 70;
   const height = rows.length * ROW_H;
   const pos = {};
@@ -387,7 +450,7 @@ function viewSkill(id) {
     const st = status(sk, s);
     const n = logsFor(s.id).length;
     const w = p.n >= 3 ? 31 : 44;
-    return `<a class="node ${st} ${s.goal ? 'goal' : ''}" href="#/step/${esc(s.id)}"
+    return `<a class="node ${st} ${s.goal ? 'goal' : ''}" data-id="${esc(s.id)}" href="#/step/${esc(s.id)}"
       style="left:${p.x}%;top:${p.y}px;width:${w}%;height:${NODE_H}px">
       <span class="node-name">${esc(s.name)}</span>
       <span class="node-meta">${s.goal ? '<span class="node-tag">Einddoel</span> · ' : ''}${st === 'done' ? 'Gehaald' : esc(phaseShort(s))}${n ? ` · ${n}×` : ''}</span></a>`;
@@ -412,10 +475,37 @@ function viewSkill(id) {
       <svg class="edges" viewBox="0 0 100 ${height}" preserveAspectRatio="none">${edges}</svg>
       ${nodes}
     </div>
+    <p class="small muted drag-hint">Houd een stap ingedrukt om hem te verslepen. Dit verandert alleen de weergave, niet de voorwaarden.${full.layout ? ' <button class="link-btn" data-action="reset-layout">Standaardindeling</button>' : ''}</p>
     ${supportSection(full)}
     ${goalChartsHtml(full)}
     <a class="btn ghost block" href="#/edit/${esc(sk.id)}">Ladder aanpassen</a>`;
   attachGoalCharts(full);
+  // Verslepen in de boom: andere rij (verticaal) en plek in de rij (horizontaal).
+  const tree = main.querySelector('.tree');
+  enableLongPressDrag(tree, '.node', {
+    onMove: (el, dx, dy) => { el.style.transform = `translate(calc(-50% + ${dx}px), ${dy}px)`; },
+    onEnd: async (el, dx, dy) => {
+      const id = el.dataset.id;
+      const p0 = pos[id];
+      const w = tree.clientWidth;
+      const cx = (p0.x / 100) * w + dx;
+      const cy = p0.y + dy + NODE_H / 2;
+      let target = Math.max(0, Math.min(rows.length, Math.floor(cy / ROW_H)));
+      const ids = rows.map((r) => r.map((x) => x.id));
+      const from = ids.findIndex((r) => r.includes(id));
+      ids[from] = ids[from].filter((x) => x !== id);
+      if (target >= ids.length) ids.push([]);
+      const others = ids[target];
+      const at = others.filter((oid) => (pos[oid].x / 100) * w < cx).length;
+      others.splice(at, 0, id);
+      full.layout = { rows: ids.filter((r) => r.length) };
+      // Lijstvolgorde gelijk trekken met de leesvolgorde van de boom.
+      const order = full.layout.rows.flat();
+      full.steps.sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999));
+      await store.setSkills(S().skills);
+      const y = window.scrollY; viewSkill(full.id); window.scrollTo(0, y);
+    },
+  });
 }
 
 // ---------- grafieken per hoofddoel ----------
@@ -729,14 +819,14 @@ function viewEditSkill(skillId) {
     </form>
     <div class="card"><h3>Stappen</h3>
       ${sk.steps.map((s, i) => `
-        <div class="edit-step">
+        <div class="edit-step" data-id="${esc(s.id)}">
           <a href="#/edit/${esc(sk.id)}/${esc(s.id)}"><b>${esc(s.name)}</b>${s.goal ? ' <span class="chip">Einddoel</span>' : ''}${s.support ? ' <span class="chip">Ondersteunend</span>' : ''}
             <div class="small muted">Niveau ${lv[s.id] + 1} · ${esc(phaseShort(s))}</div></a>
           <div class="row"><button class="icon" data-action="move" data-dir="-1" data-i="${i}" >Omhoog</button>
             <button class="icon" data-action="move" data-dir="1" data-i="${i}" >Omlaag</button></div>
         </div>`).join('')}
       <a class="btn ghost block mt" href="#/edit/${esc(sk.id)}/new">+ Stap toevoegen</a>
-      <p class="small muted">De volgorde bepaalt de positie binnen een niveau in de skill tree. Het niveau volgt uit de voorwaarden.</p>
+      <p class="small muted">Houd een stap ingedrukt om hem te verslepen. De volgorde bepaalt alleen de weergave (ook de volgorde in de boom), niet de voorwaarden.</p>
     </div>
     <button class="btn danger block" data-action="del-skill">Doel verwijderen</button>`;
   main.querySelector('#skillform').onsubmit = async (e) => {
@@ -746,12 +836,33 @@ function viewEditSkill(skillId) {
     await store.setSkills(S().skills);
     toast('Opgeslagen');
   };
+  // Nieuwe volgorde toepassen: lijst én (als die er is) de rijen van de boom.
+  const applyOrder = async (ids) => {
+    sk.steps.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    if (sk.layout?.rows) sk.layout.rows = sk.layout.rows.map((r) => [...r].sort((a, b) => ids.indexOf(a) - ids.indexOf(b)));
+    await store.setSkills(S().skills);
+    const y = window.scrollY; viewEditSkill(skillId); window.scrollTo(0, y);
+  };
   main.querySelectorAll('[data-action="move"]').forEach((b) => b.onclick = async () => {
     const i = Number(b.dataset.i), j = i + Number(b.dataset.dir);
     if (j < 0 || j >= sk.steps.length) return;
-    [sk.steps[i], sk.steps[j]] = [sk.steps[j], sk.steps[i]];
-    await store.setSkills(S().skills);
-    viewEditSkill(skillId);
+    const ids = sk.steps.map((x) => x.id);
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    await applyOrder(ids);
+  });
+  const list = main.querySelectorAll('.card')[1];
+  enableLongPressDrag(list, '.edit-step', {
+    onMove: (el, dx, dy) => { el.style.transform = `translateY(${dy}px)`; },
+    onEnd: async (el, dx, dy) => {
+      const items = [...list.querySelectorAll('.edit-step')];
+      const mid = el.getBoundingClientRect().top + el.offsetHeight / 2; // al verschoven door transform
+      el.style.transform = '';
+      const rest = items.filter((x) => x !== el);
+      const at = rest.filter((x) => { const r = x.getBoundingClientRect(); return r.top + r.height / 2 < mid; }).length;
+      const ids = rest.map((x) => x.dataset.id);
+      ids.splice(at, 0, el.dataset.id);
+      await applyOrder(ids);
+    },
   });
   main.querySelector('[data-action="del-skill"]').onclick = async () => {
     if (!confirm(`"${sk.name}" verwijderen? Gelogde trainingen blijven bewaard maar zijn niet meer zichtbaar.`)) return;
@@ -1263,6 +1374,10 @@ main.addEventListener('click', async (e) => {
   } else if (act === 'session') {
     await store.toggleSession(today(), el.dataset.day);
     render();
+  }
+  else if (act === 'reset-layout') {
+    const sk = findSkill(route()[1]);
+    if (sk) { delete sk.layout; await store.setSkills(S().skills); render(); }
   }
   else if (act === 'phase') { await store.setPhase(el.dataset.id, Number(el.dataset.to)); render(); }
   else if (act === 'del-log') { if (confirm('Deze training verwijderen?')) { await store.deleteLog(el.dataset.id); render(); } }
