@@ -386,7 +386,7 @@ body[data-v="pulse"] {
 body[data-v="pulse"] .topbar { background: transparent; padding-top: calc(18px + var(--safe-t)); }
 body[data-v="pulse"] .topbar h1 { font: 700 24px var(--font); letter-spacing: -.01em; }
 body[data-v="pulse"] .back { border: 0; background: var(--surface); border-radius: 999px; font: 600 14px var(--font); padding: 8px 14px; box-shadow: 0 2px 10px rgba(80,60,180,.12); }
-body[data-v="pulse"] .tabbar { position: sticky; top: 0; bottom: auto; z-index: 6; border: 0; background: transparent; gap: 6px; padding: 4px 14px 8px;
+body[data-v="pulse"] .tabbar { position: sticky; top: 0; bottom: auto; z-index: 6; border: 0; background: rgba(242,240,255,.92); backdrop-filter: blur(10px); gap: 6px; padding: 4px 14px 8px;
   overflow-x: auto; max-width: 640px; margin: 0 auto; }
 body[data-v="pulse"] .tabbar a { flex: 0 0 auto; padding: 9px 16px; border-radius: 999px; background: var(--surface); font: 600 15px var(--font);
   letter-spacing: 0; color: var(--text-2); box-shadow: 0 2px 10px rgba(80,60,180,.08); }
@@ -524,3 +524,25 @@ body[data-v="paper"] { --menu-bg: #fbf8f2; }
 .day.today { box-shadow: inset 4px 0 0 var(--accent); }
 body[data-v="paper"] .day.today { box-shadow: none; border-top: 3px solid var(--accent); }
 body[data-v="pulse"] .day.today { box-shadow: 0 6px 24px rgba(80,60,180,.08), inset 0 0 0 2px var(--accent); }
+
+/* Onderdeel van */
+.partof { margin: 14px 0 6px; }
+.partof-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); color: var(--text); text-decoration: none; }
+.partof-name { font: 700 17px var(--cond); text-transform: var(--upper); letter-spacing: .02em; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+body[data-v="paper"] .partof-name { font: 500 18px var(--font); letter-spacing: 0; }
+body[data-v="pulse"] .partof-name { font: 600 16px var(--font); letter-spacing: 0; text-decoration: none; color: var(--accent); }
+/* De boom in Notitieboek en Pulse */
+body[data-v="paper"] .node { background: #fbf8f2; box-shadow: inset 0 0 0 1px var(--line-strong); }
+body[data-v="paper"] .node-name { font: 500 15px/1.1 var(--font); letter-spacing: 0; }
+body[data-v="paper"] .node.open { box-shadow: inset 0 0 0 2px var(--accent); }
+body[data-v="paper"] .node.locked { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+body[data-v="paper"] .node.done { background: var(--done); box-shadow: none; }
+body[data-v="paper"] .edge { stroke: var(--line-strong); stroke-width: 1.5; }
+body[data-v="pulse"] .node { box-shadow: 0 4px 14px rgba(80,60,180,.10); border-radius: 18px; }
+body[data-v="pulse"] .node-name { font: 600 14px/1.15 var(--font); letter-spacing: 0; }
+body[data-v="pulse"] .node.open { box-shadow: 0 4px 14px rgba(80,60,180,.10), inset 0 0 0 2px var(--accent); }
+body[data-v="pulse"] .node.locked { background: rgba(255,255,255,.4); box-shadow: inset 0 0 0 2px var(--line-strong); }
+body[data-v="pulse"] .edge { stroke: var(--line-strong); stroke-width: 2.5; }
+body[data-v="pulse"] .node-tag, body[data-v="paper"] .node-tag { font-family: var(--font); letter-spacing: 0; }
+body[data-v="pulse"] .legend, body[data-v="paper"] .legend { font-family: var(--font); letter-spacing: 0; }
+body[data-v="pulse"] .lg { border-radius: 4px; }

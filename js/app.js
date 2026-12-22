@@ -349,7 +349,6 @@ function viewSkill(id) {
   const maxLv = Math.max(0, ...Object.values(lv));
   const rows = [];
   for (let i = 0; i <= maxLv; i++) rows.push(sk.steps.filter((s) => lv[s.id] === i));
-  if (V() !== 'club') return viewSkillAlt(full, sk, rows);
   // Volgorde binnen een rij: gemiddelde positie van ouders (of anders kinderen), zodat lijnen minder kruisen.
   const parents = (s) => s.requires || [];
   const children = (s) => sk.steps.filter((x) => (x.requires || []).includes(s.id)).map((x) => x.id);
@@ -394,12 +393,21 @@ function viewSkill(id) {
       <span class="node-meta">${s.goal ? '<span class="node-tag">Einddoel</span> · ' : ''}${st === 'done' ? 'Gehaald' : esc(phaseShort(s))}${n ? ` · ${n}×` : ''}</span></a>`;
   }).join('');
   const p = skillProgress(sk);
-  main.innerHTML = `
-    <div class="card"><div class="skill-head">
+  const legend = `<div class="legend"><span class="lg done"></span>gehaald <span class="lg open"></span>open <span class="lg locked"></span>nog niet open</div>`;
+  // Kop per versie; de boom is in alle versies hetzelfde.
+  const head = V() === 'paper'
+    ? `<div class="hero"><div class="eyebrow">Doel</div><h1 class="display">${esc(sk.name)}</h1>
+        <p class="muted">${p.done} van ${p.total} stappen gehaald · ${p.pct}%</p><div class="bar"><span style="width:${p.pct}%"></span></div>${legend}</div>`
+    : V() === 'pulse'
+      ? `<div class="card"><div class="ring-wrap">${ring(p.pct, 96)}
+          <div><h2>${esc(sk.name)}</h2><div class="muted">${p.done} van ${p.total} stappen gehaald</div></div></div>${legend}</div>`
+      : `<div class="card"><div class="skill-head">
       <div><h2>${esc(sk.name)}</h2><div class="muted">${p.done} van ${p.total} stappen gehaald</div></div><div class="pct">${p.pct}%</div></div>
       <div class="bar"><span style="width:${p.pct}%"></span></div>
-      <div class="legend"><span class="lg done"></span>gehaald <span class="lg open"></span>open <span class="lg locked"></span>nog niet open</div>
-    </div>
+      ${legend}
+    </div>`;
+  main.innerHTML = `
+    ${head}
     <div class="tree" style="height:${height}px">
       <svg class="edges" viewBox="0 0 100 ${height}" preserveAspectRatio="none">${edges}</svg>
       ${nodes}
@@ -464,51 +472,6 @@ function attachGoalCharts(sk) {
 }
 
 
-// Andere weergaves van een doel: tijdlijn (Notitieboek) en kolommen per niveau (Pulse).
-function viewSkillAlt(full, sk, rows) {
-  const p = skillProgress(full);
-  const statusLabel = { done: 'Gehaald', open: 'Open', locked: 'Nog niet open' };
-  const reqNames = (s) => (s.requires || []).map((r) => sk.steps.find((x) => x.id === r)).filter(Boolean).map((x) => x.name);
-  let body;
-  if (V() === 'paper') {
-    let n = 0;
-    body = `
-      <div class="hero"><div class="eyebrow">Doel</div><h1 class="display">${esc(full.name)}</h1>
-        <p class="muted">${p.done} van ${p.total} stappen gehaald · ${p.pct}%</p><div class="bar"><span style="width:${p.pct}%"></span></div></div>
-      <div class="timeline">${rows.map((row, i) => `<div class="tl-level"><div class="eyebrow">Niveau ${i + 1}</div>
-        ${row.map((s) => {
-          const st = status(sk, s);
-          n += 1;
-          const req = reqNames(s);
-          return `<a class="tl-step ${st}" href="#/step/${esc(s.id)}"><span class="tl-mark">${n}</span>
-            <span><span class="tl-name">${esc(s.name)}</span>${s.goal ? ' <span class="chip">einddoel</span>' : ''}
-            <div class="tl-meta">${statusLabel[st]} · ${st === 'done' ? `op ${fmtDate(S().done[s.id])}` : esc(phaseShort(s))}</div>
-            ${req.length ? `<div class="tl-req">na ${req.map(esc).join(' en ')}</div>` : ''}</span></a>`;
-        }).join('')}</div>`).join('')}</div>`;
-  } else {
-    body = `
-      <div class="card"><div class="ring-wrap">${ring(p.pct, 96)}
-        <div><h2>${esc(full.name)}</h2><div class="muted">${p.done} van ${p.total} stappen gehaald</div></div></div></div>
-      <div class="board">${rows.map((row, i) => {
-        const done = row.filter((s) => isDone(s.id)).length;
-        return `<div class="col"><div class="col-head"><b>Niveau ${i + 1}</b><span>${done}/${row.length} gehaald</span></div>
-          ${row.map((s) => {
-            const st = status(sk, s);
-            const ph = (s.phases || []).length;
-            const pct = ph ? Math.round(((phaseIndex(s) + 1) / ph) * 100) : 0;
-            return `<a class="pill-step ${st}" href="#/step/${esc(s.id)}"><span class="ps-name">${esc(s.name)}</span>
-              <span class="ps-meta">${s.goal ? 'Einddoel · ' : ''}${st === 'done' ? 'Gehaald' : esc(phaseShort(s))}</span>
-              ${ph && st !== 'locked' ? `<div class="ps-bar"><span style="width:${pct}%"></span></div>` : ''}</a>`;
-          }).join('')}</div>`;
-      }).join('')}</div>`;
-  }
-  main.innerHTML = `${body}
-    ${supportSection(full)}
-    ${goalChartsHtml(full)}
-    <a class="btn ghost block" href="#/edit/${esc(full.id)}">Ladder aanpassen</a>`;
-  attachGoalCharts(full);
-}
-
 // Ondersteunende oefeningen: stappen gemarkeerd als ondersteunend, plus schema-oefeningen
 // die aan dit hoofddoel gekoppeld zijn maar niet aan een stap.
 function supportSection(sk) {
@@ -536,6 +499,20 @@ function supportSection(sk) {
   return `<div class="card"><h3>Ondersteunende oefeningen</h3>
     <p class="small muted">Trainen specifieke spiergroepen voor dit doel, maar horen niet bij de progressie.</p>
     ${rows.join('')}</div>`;
+}
+
+// Bij welke doelen hoort deze oefening? Het eigen doel, plus doelen met een oefening met dezelfde naam.
+function partOfHtml(skill, step) {
+  const norm = (x) => String(x).trim().toLowerCase();
+  const rows = [{ sk: skill, st: step }];
+  for (const sk of S().skills) {
+    if (sk.id === skill.id) continue;
+    const same = sk.steps.find((x) => norm(x.name) === norm(step.name));
+    if (same) rows.push({ sk, st: same });
+  }
+  return `<div class="partof"><div class="eyebrow">Onderdeel van</div>
+    ${rows.map(({ sk, st }) => `<a class="partof-row" href="#/skill/${esc(sk.id)}"><span class="partof-name">${esc(sk.name)}</span>
+      <span class="small muted">${st.support ? 'ondersteunende oefening' : st.goal ? 'einddoel' : 'stap in de progressie'}</span></a>`).join('')}</div>`;
 }
 
 function viewStep(stepId) {
@@ -580,6 +557,7 @@ function viewStep(stepId) {
       <div class="target">Huidig doel: <b>${esc(targetText(step))}</b>${phases.length ? ` <span class="muted">(fase ${pi + 1} van ${phases.length})</span>` : ''}</div>
       ${phases.length ? `<div class="stepper only-pulse">${phases.map((ph, i) => `<span class="${i < pi ? 'past' : i === pi ? 'cur' : ''}">${esc(step.type === 'ladder' ? `tot ${ph.target}` : `${ph.sets}×${ph.target}`)}</span>`).join('')}</div>` : ''}
       ${phases.length ? `<p class="only-paper fase-note">Fase ${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][pi] || pi + 1} van ${phases.length}${phases[pi + 1] ? `; hierna ${esc(phaseText(step, phases[pi + 1]))}` : '; dit is de laatste fase'}.</p>` : ''}
+      ${partOfHtml(skill, step)}
       ${reqNames.length ? `<div class="small">Bouwt voort op: ${reqNames.map((r) => `<a href="#/step/${esc(r.id)}">${esc(r.name)}</a>`).join(', ')}</div>` : ''}
       ${nextSteps.length ? `<div class="small">Opent: ${nextSteps.map((r) => `<a href="#/step/${esc(r.id)}">${esc(r.name)}</a>`).join(', ')}</div>` : ''}
       ${suggestion}
