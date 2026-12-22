@@ -519,3 +519,8 @@ body[data-v="paper"] { --menu-bg: #fbf8f2; }
 .set-row .check-inline input { width: 20px; height: 20px; accent-color: var(--done); }
 .set-row .sf > span { font: 700 13px var(--cond); text-transform: var(--upper); letter-spacing: .06em; color: var(--text-2); }
 .set-row .check-inline > span { font-size: 15px; color: var(--text); }
+
+/* Vandaag in het schema */
+.day.today { box-shadow: inset 4px 0 0 var(--accent); }
+body[data-v="paper"] .day.today { box-shadow: none; border-top: 3px solid var(--accent); }
+body[data-v="pulse"] .day.today { box-shadow: 0 6px 24px rgba(80,60,180,.08), inset 0 0 0 2px var(--accent); }

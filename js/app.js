@@ -232,7 +232,29 @@ function route() {
 }
 function go(hash) { location.hash = hash; }
 window.addEventListener('hashchange', render);
-backBtn.addEventListener('click', () => history.length > 1 ? history.back() : go('#/'));
+// Navigatiespoor: zo brengt "Terug" je naar het scherm waar je vandaan kwam.
+const navTrail = [];
+const prevHash = () => navTrail[navTrail.length - 2];
+function trackNav() {
+  const h = location.hash || '#/';
+  if (prevHash() === h) navTrail.pop(); // browser- of terugknop
+  else if (navTrail[navTrail.length - 1] !== h) navTrail.push(h);
+}
+// Logische ouder als er geen spoor is (bijv. na herladen).
+function parentOf() {
+  const [view, a, b] = route();
+  if (view === 'step') { const f = findStep(a); return f ? `#/skill/${f.skill.id}` : '#/settings'; }
+  if (view === 'log' && a) return `#/step/${a}`;
+  if (view === 'edit') return b ? `#/edit/${a}` : '#/settings';
+  if (view === 'schema' && a === 'dag') return '#/schema';
+  return '#/';
+}
+// Na opslaan terug naar `target`: via de geschiedenis als we daar vandaan kwamen, anders vervangen.
+function returnTo(target) {
+  if (prevHash() === target) history.back();
+  else location.replace(target);
+}
+backBtn.addEventListener('click', () => (navTrail.length > 1 ? history.back() : location.replace(parentOf())));
 
 function setChrome(title, showBack, tab) {
   titleEl.textContent = title;
@@ -240,8 +262,13 @@ function setChrome(title, showBack, tab) {
   document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
 }
 
+let lastView = null;
 function render() {
   const [view, a, b] = route();
+  trackNav();
+  const entering = view !== lastView;
+  lastView = view;
+  if (view === 'schema' && !a && entering) pulseDay = null; // schema opent op vandaag
   try {
     switch (view) {
       case 'skill': return viewSkill(a);
@@ -255,6 +282,7 @@ function render() {
     }
   } finally {
     window.scrollTo(0, 0);
+    if (view === 'schema' && !a) requestAnimationFrame(scrollToToday);
   }
 }
 
@@ -514,7 +542,7 @@ function viewStep(stepId) {
   const f = findStep(stepId);
   if (!f) return go('#/');
   const { skill, step } = f;
-  setChrome(step.name, true, 'home');
+  setChrome(step.name, true, 'settings');
   const st = status(skill, step);
   const logs = logsFor(step.id);
   const reqNames = (step.requires || []).map((r) => skill.steps.find((s) => s.id === r)).filter(Boolean);
@@ -665,12 +693,12 @@ function viewLog(stepId) {
     if (cur) log.phaseGoal = { sets: cur.sets, target: cur.target };
     await store.addLog(log);
     toast('Opgeslagen');
-    go(`#/step/${encodeURIComponent(step.id)}`);
+    returnTo(`#/step/${encodeURIComponent(step.id)}`);
   };
 }
 
 function viewSettings() {
-  setChrome('Instellingen', false, 'settings');
+  setChrome('Oefeningen', false, 'settings');
   const acct = !firebaseEnabled
     ? `<p class="muted">Firebase is nog niet gekoppeld. Vul <code>js/firebase-config.js</code> in om met Google in te loggen en je data te synchroniseren.</p>`
     : store.user
@@ -1028,6 +1056,30 @@ function workload() {
   return [...goals.values()].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 }
 
+// Welke schemadag is het vandaag? Anders de eerstvolgende dag in de week.
+const WEEKDAYS = ['maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag', 'zondag'];
+function todayDayId(sch) {
+  const days = sch?.days || [];
+  if (!days.length) return null;
+  const now = (new Date().getDay() + 6) % 7; // 0 = maandag
+  let best = null, bestDist = 8;
+  for (const d of days) {
+    const i = WEEKDAYS.indexOf(String(d.day).trim().toLowerCase());
+    if (i < 0) continue;
+    const dist = (i - now + 7) % 7;
+    if (dist < bestDist) { best = d.id; bestDist = dist; }
+  }
+  return best;
+}
+function scrollToToday() {
+  if (V() === 'pulse') return; // Pulse toont al één dag: vandaag
+  const id = todayDayId(S().schedule);
+  const el = id && document.getElementById(`day-${id}`);
+  if (!el) return;
+  const top = el.getBoundingClientRect().top + window.scrollY - (document.querySelector('.topbar')?.offsetHeight || 0) - (V() === 'paper' ? (document.querySelector('.tabbar')?.offsetHeight || 0) : 0) - 8;
+  window.scrollTo(0, Math.max(0, top));
+}
+
 function viewSchedule() {
   setChrome('Schema', false, 'schema');
   const sch = S().schedule;
@@ -1042,6 +1094,7 @@ function viewSchedule() {
     return;
   }
   const t = today();
+  const todayId = todayDayId(sch);
   const dayCards = sch.days.map((d) => {
     const budget = budgets[d.id] || 0;
     const keep = fitToBudget(d.items, budget);
@@ -1052,9 +1105,9 @@ function viewSchedule() {
     const doneToday = done.includes(t);
     const last = done.filter((x) => x !== t).slice(-1)[0];
     return `
-    <section class="card day">
+    <section class="card day${d.id === todayId ? ' today' : ''}" id="day-${esc(d.id)}">
       <div class="day-head">
-        <div><div class="eyebrow">${esc(d.day)}</div><h2>${esc(d.title)}</h2>${d.focus ? `<div class="muted">${esc(d.focus)}</div>` : ''}</div>
+        <div><div class="eyebrow">${esc(d.day)}${d.id === todayId ? ' · vandaag' : ''}</div><h2>${esc(d.title)}</h2>${d.focus ? `<div class="muted">${esc(d.focus)}</div>` : ''}</div>
         <div class="day-time"><div class="time-big">${fmtMin(budget ? kept : total)}</div><a class="link-btn" href="#/schema/dag/${esc(d.id)}">Bewerk</a></div>
       </div>
       <label class="budget"><span>Tijd beschikbaar</span>
@@ -1080,8 +1133,7 @@ function viewSchedule() {
   let days = dayCards.join('');
   if (V() === 'pulse' && sch.days.length) {
     // Pulse: één dag tegelijk, met een dagkiezer.
-    const wd = new Date().toLocaleDateString('nl-NL', { weekday: 'long' }).toLowerCase();
-    if (!sch.days.some((d) => d.id === pulseDay)) pulseDay = (sch.days.find((d) => d.day.toLowerCase() === wd) || sch.days[0]).id;
+    if (!sch.days.some((d) => d.id === pulseDay)) pulseDay = todayId || sch.days[0].id;
     const idx = sch.days.findIndex((d) => d.id === pulseDay);
     days = `<div class="daypick">${sch.days.map((d) => `<button data-pick="${esc(d.id)}" aria-pressed="${d.id === pulseDay}">${esc(d.day.slice(0, 2))} · ${esc(d.title || d.day)}<small>${fmtMin(dayMinutes(d))}</small></button>`).join('')}</div>${dayCards[idx]}`;
   }
@@ -1178,7 +1230,7 @@ function viewEditDay(dayId) {
     if (!confirm(`"${d.day}" verwijderen uit je schema?`)) return;
     sch.days = sch.days.filter((x) => x.id !== d.id);
     await store.setSchedule(sch);
-    go('#/schema');
+    returnTo('#/schema');
   };
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -1193,7 +1245,7 @@ function viewEditDay(dayId) {
     });
     await store.setSchedule(sch);
     toast('Opgeslagen');
-    go('#/schema');
+    returnTo('#/schema');
   };
 }
 
