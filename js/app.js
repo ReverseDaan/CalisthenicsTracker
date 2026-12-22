@@ -273,7 +273,7 @@ function render() {
     switch (view) {
       case 'skill': return viewSkill(a);
       case 'step': return viewStep(a);
-      case 'log': return viewLog(a);
+      case 'log': return a ? viewLog(a) : go('#/settings'); // losse logpagina bestaat niet meer
       case 'progress': return go('#/');
       case 'schema': return a === 'dag' ? viewEditDay(b) : viewSchedule();
       case 'settings': return viewSettings();
@@ -631,7 +631,7 @@ function viewStep(stepId) {
 }
 
 function viewLog(stepId) {
-  setChrome('Training loggen', Boolean(stepId), 'log');
+  setChrome('Training loggen', true, 'settings');
   const f = stepId ? findStep(stepId) : null;
   if (!f) {
     // Kies een oefening: open stappen eerst.
