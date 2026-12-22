@@ -659,7 +659,8 @@ function viewLog(stepId) {
       ${supportFields(step, s)}
     </div>`;
   const lastSupport = (i) => { if (!last) return {}; const { value, ...rest } = last.sets[Math.min(i, last.sets.length - 1)]; return rest; };
-  const prefill = Array.from({ length: n }, (_, i) => ({ ...lastSupport(i), ...(seq ? { value: seq[i] } : {}) }));
+  // Reps/seconden vooraf ingevuld met het doel van je huidige fase (ladder: de treden).
+  const prefill = Array.from({ length: n }, (_, i) => ({ ...lastSupport(i), ...(seq ? { value: seq[i] } : cur ? { value: cur.target } : {}) }));
   main.innerHTML = `
     <form class="card" id="logform">
       <h2>${esc(step.name)}</h2>
@@ -677,7 +678,7 @@ function viewLog(stepId) {
   const rows = main.querySelector('#rows');
   main.querySelector('[data-action="add-set"]').onclick = () => {
     const lastRow = rows.lastElementChild;
-    const prev = lastRow ? readSupport(step, lastRow) : {};
+    const prev = lastRow ? { ...readSupport(step, lastRow), value: lastRow.querySelector('[name=value]').value } : {};
     rows.insertAdjacentHTML('beforeend', rowHtml(rows.children.length, prev));
   };
   main.querySelector('[data-action="rm-set"]').onclick = () => { if (rows.children.length > 1) rows.lastElementChild.remove(); };
