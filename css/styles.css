@@ -508,3 +508,19 @@ body:not([data-v="pulse"]) .stepper { display: none; }
 .axis.halo { paint-order: stroke; stroke: var(--halo, var(--surface)); stroke-width: 4px; stroke-linejoin: round; }
 body[data-v="paper"] { --halo: var(--bg); }
 body[data-v="paper"] { --menu-bg: #fbf8f2; }
+
+/* Logformulier: velden per oefening */
+.set-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; padding: 10px 0; border-top: 1px solid var(--line); margin: 0; }
+.set-row:first-child { border-top: 0; }
+.set-row > label:nth-of-type(1) { width: 84px; }
+.set-row .sf { flex: 1 1 110px; display: flex; flex-direction: column; gap: 4px; }
+.set-row .sf.narrow { flex: 0 1 84px; }
+.set-row .check-inline { flex-direction: row; align-items: center; gap: 8px; padding-bottom: 10px; }
+.set-row .check-inline input { width: 20px; height: 20px; accent-color: var(--done); }
+.set-row .sf > span { font: 700 13px var(--cond); text-transform: var(--upper); letter-spacing: .06em; color: var(--text-2); }
+.set-row .check-inline > span { font-size: 15px; color: var(--text); }
+
+/* Vandaag in het schema */
+.day.today { box-shadow: inset 4px 0 0 var(--accent); }
+body[data-v="paper"] .day.today { box-shadow: none; border-top: 3px solid var(--accent); }
+body[data-v="pulse"] .day.today { box-shadow: 0 6px 24px rgba(80,60,180,.08), inset 0 0 0 2px var(--accent); }

@@ -730,3 +730,51 @@ export const SCHEDULE_TEMPLATE = {
     ] },
   ],
 };
+
+// Ondersteuning/variabelen per oefening (per set te kiezen bij het loggen).
+// band = Band 1 (lichtst) t/m 5 (zwaarst); box = 15/30/45 cm + platen; height = verhoging in cm;
+// weight = kg; tempo = zaktijd in s; apparatus = keuze uit `apparatus`; feet = voetsteun ja/nee.
+const SUPPORTS = {
+  'hspu-bandpike': { supports: ['band'] },
+  'pu-band': { supports: ['band'] },
+  'mu-banded': { supports: ['band'] },
+  'pistol-assist': { supports: ['band', 'apparatus'], apparatus: ['Paal / deurpost', 'TRX', 'Alleen band'] },
+  'fl-tuck': { supports: ['band'] },
+  'fl-advtuck': { supports: ['band'] },
+  'fl-oneleg': { supports: ['band'] },
+  'fl-straddle': { supports: ['band'] },
+  'fl-goal': { supports: ['band'] },
+  'pistol-box': { supports: ['box'] },
+  'pistol-neg': { supports: ['box', 'tempo'] },
+  'hspu-partial': { supports: ['height'] },
+  'mu-pullup': { supports: ['weight', 'apparatus'], apparatus: ['Stang', 'Ringen'] },
+  'mu-dip': { supports: ['weight', 'apparatus'], apparatus: ['Leggers', 'Ringen', 'Rechte stang'] },
+  'lsit-kneeraise': { supports: ['weight'] },
+  'pu-latpull': { supports: ['weight'] },
+  'pistol-rdl': { supports: ['weight'] },
+  'pistol-hamcurl': { supports: ['weight'] },
+  'pistol-calf': { supports: ['weight'] },
+  'fl-facepulls': { supports: ['weight'] },
+  'fl-rows': { supports: ['weight'] },
+  'hspu-neg': { supports: ['tempo'] },
+  'mu-neg': { supports: ['tempo'] },
+  'pu-neg': { supports: ['tempo'] },
+  'lsit-support': { supports: ['apparatus'], apparatus: ['Leggers', 'Parallettes', 'Vloer'] },
+  'lsit-foot': { supports: ['apparatus'], apparatus: ['Vloer', 'Parallettes'] },
+  'lsit-onefoot': { supports: ['apparatus'], apparatus: ['Vloer', 'Parallettes'] },
+  'lsit-tuck': { supports: ['apparatus'], apparatus: ['Vloer', 'Parallettes', 'Leggers'] },
+  'lsit-advtuck': { supports: ['apparatus'], apparatus: ['Vloer', 'Parallettes', 'Leggers'] },
+  'lsit-oneleg': { supports: ['apparatus'], apparatus: ['Vloer', 'Parallettes', 'Leggers'] },
+  'lsit-goal': { supports: ['apparatus'], apparatus: ['Vloer', 'Parallettes', 'Leggers'] },
+  'lsit-hanging': { supports: ['apparatus'], apparatus: ['Stang', 'Ringen'] },
+  'mu-deadhang': { supports: ['apparatus'], apparatus: ['Stang', 'Ringen'] },
+  'pu-hang': { supports: ['apparatus'], apparatus: ['Stang', 'Ringen'] },
+  'mu-german': { supports: ['feet'] },
+  'mu-transition': { supports: ['feet'] },
+};
+for (const sk of DEFAULT_SKILLS) for (const st of sk.steps) {
+  const sp = SUPPORTS[st.id];
+  st.supports = sp ? [...sp.supports] : [];
+  if (sp?.apparatus) st.apparatus = [...sp.apparatus];
+}
+export const BOX_HEIGHTS = [15, 30, 45];
