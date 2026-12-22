@@ -546,3 +546,17 @@ body[data-v="pulse"] .edge { stroke: var(--line-strong); stroke-width: 2.5; }
 body[data-v="pulse"] .node-tag, body[data-v="paper"] .node-tag { font-family: var(--font); letter-spacing: 0; }
 body[data-v="pulse"] .legend, body[data-v="paper"] .legend { font-family: var(--font); letter-spacing: 0; }
 body[data-v="pulse"] .lg { border-radius: 4px; }
+
+/* Verslepen */
+.node, .edit-step, .edit-step a { -webkit-user-drag: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.node.dragging { z-index: 10; transition: none; box-shadow: 0 14px 36px rgba(0,0,0,.45), inset 0 0 0 2px var(--accent) !important; opacity: .95; }
+.edit-step.dragging { position: relative; z-index: 10; background: var(--surface-2); box-shadow: 0 10px 28px rgba(0,0,0,.35); }
+body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
+.drag-hint { margin: -6px 2px 14px; }
+
+/* Waarschuwing en label 'Gelogd' */
+.warn { border-radius: var(--radius-sm); background: var(--inset); box-shadow: inset 3px 0 0 var(--accent); padding: 10px 12px; font-size: 14px; margin: -4px 0 12px; }
+body[data-v="paper"] .warn { background: transparent; box-shadow: none; border-left: 3px solid var(--accent); }
+body[data-v="pulse"] .warn { border-radius: 16px; box-shadow: none; background: #fff1f1; }
+.chip.logged { font-size: 11px; padding: 1px 6px; margin-left: 4px; vertical-align: 2px; }
+body[data-v="pulse"] .chip.logged { padding: 2px 8px; }
